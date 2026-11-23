@@ -1,0 +1,226 @@
+import type { HomeMatch, MatchCardData, MatchCardsSource, PlayedTodayCardData } from './match-cards-source';
+
+/**
+ * Temporary mock adapter until the Supabase backend exists.
+ * Tweak these constants to preview each state in Expo Go:
+ * - MOCK_SCENARIO: which cards the "server" returns (see buildScenario below).
+ *   H2: winning, losing, fresh, out, closing, multiple, empty.
+ *   H3: reference (Dashboard/Todas.png), played-only ("Te toca" empty), opens-soon (a played
+ *   card becomes playable after 15 s), mixed (playable + Cerrada + Fuera + played).
+ * - MOCK_DELAY_MS: how long the loading skeleton stays on screen.
+ * - MOCK_FAIL: true to show the error block (tap "Reintentar").
+ * - MOCK_FAIL_FIRST_ATTEMPTS: fail only the first N calls, so retry succeeds afterwards.
+ */
+export type MockScenario =
+  | 'winning'
+  | 'losing'
+  | 'fresh'
+  | 'out'
+  | 'closing'
+  | 'multiple'
+  | 'empty'
+  | 'reference'
+  | 'played-only'
+  | 'opens-soon'
+  | 'mixed';
+
+export const MOCK_SCENARIO: MockScenario = 'reference';
+export const MOCK_DELAY_MS = 800;
+export const MOCK_FAIL = false;
+export const MOCK_FAIL_FIRST_ATTEMPTS = 0;
+
+const HOUR_MS = 60 * 60 * 1000;
+/** Closing window for the `closing` scenario, so the countdown can be seen reaching 0. */
+const CLOSING_SOON_MS = 15 * 1000;
+/** Next opening for the `opens-soon` scenario, so a played card can be seen turning playable. */
+const OPENS_SOON_MS = 15 * 1000;
+
+/** Values from the reference screen (Dashboard/Todas.png) and the DS MatchCard table. */
+const winning = (closesAtMs: number): MatchCardData => ({
+  id: 'match-viernes',
+  title: 'Trivia de los viernes',
+  playerCount: 8,
+  avatars: [
+    { initials: 'L', tone: 'sky' },
+    { initials: 'J', tone: 'coral' },
+    { initials: 'A', tone: 'sun' },
+  ],
+  day: 3,
+  totalDays: 5,
+  closesAt: new Date(closesAtMs).toISOString(),
+  bag: 62,
+  net: 12,
+  standing: { kind: 'ranked', position: 2 },
+  status: 'playable',
+});
+
+/** Next local midnight, so the compact cards read "Abre mañana 00:00" like the reference. */
+const nextLocalMidnight = (ms: number) => {
+  const date = new Date(ms);
+  date.setHours(24, 0, 0, 0);
+  return date.getTime();
+};
+
+/** Compact "Jugada hoy" cards from the reference. Correct answers are cumulative (not "6 de 7"). */
+const laburoPlayed = (opensAtMs: number): PlayedTodayCardData => ({
+  id: 'match-laburo-played',
+  title: 'Los del laburo',
+  avatars: [
+    { initials: 'J', tone: 'coral' },
+    { initials: 'A', tone: 'sun' },
+    { initials: 'S', tone: 'violet' },
+  ],
+  day: 2,
+  totalDays: 5,
+  standing: { kind: 'ranked', position: 2 },
+  correctAnswers: 11,
+  nextSessionOpensAt: new Date(opensAtMs).toISOString(),
+  status: 'played-today',
+});
+
+const penaPlayed = (opensAtMs: number): PlayedTodayCardData => ({
+  id: 'match-pena-played',
+  title: 'Trivia de la peña',
+  avatars: [
+    { initials: 'M', tone: 'brand' },
+    { initials: 'M', tone: 'sky' },
+    { initials: 'F', tone: 'sun' },
+  ],
+  day: 2,
+  totalDays: 5,
+  standing: { kind: 'ranked', position: 1 },
+  correctAnswers: 13,
+  nextSessionOpensAt: new Date(opensAtMs).toISOString(),
+  status: 'played-today',
+});
+
+/**
+ * What the mock "server" returns once a played card's next session opens: the same match,
+ * one day later, playable again (H3 edge case "cambio de día con la app abierta").
+ */
+const reopened = (card: PlayedTodayCardData): MatchCardData => {
+  const opensAtMs = Date.parse(card.nextSessionOpensAt);
+  return {
+    id: card.id,
+    title: card.title,
+    playerCount: 6,
+    avatars: card.avatars,
+    day: card.day + 1,
+    totalDays: card.totalDays,
+    closesAt: new Date(opensAtMs + 24 * HOUR_MS).toISOString(),
+    bag: 55,
+    net: 5,
+    standing: card.standing,
+    status: 'playable',
+  };
+};
+
+function buildScenario(scenario: MockScenario, createdAt: number): HomeMatch[] {
+  const later = createdAt + 16 * HOUR_MS + 20 * 60 * 1000 + 23 * 1000;
+  const midnight = nextLocalMidnight(createdAt);
+  switch (scenario) {
+    case 'reference':
+      return [winning(later), laburoPlayed(midnight), penaPlayed(midnight)];
+    case 'played-only':
+      return [laburoPlayed(midnight), penaPlayed(createdAt + 3 * HOUR_MS + 20 * 60 * 1000)];
+    case 'opens-soon':
+      return [winning(later), laburoPlayed(createdAt + OPENS_SOON_MS)];
+    case 'mixed':
+      return [
+        winning(later),
+        {
+          ...winning(createdAt - HOUR_MS),
+          id: 'match-cerrada',
+          title: 'Los primos',
+          status: 'closed',
+          bag: 50,
+          net: 0,
+        },
+        {
+          ...winning(later),
+          id: 'match-out',
+          title: 'Trivia del club',
+          bag: 0,
+          net: -50,
+          standing: { kind: 'ranked', position: 4 },
+          status: 'out',
+        },
+        laburoPlayed(midnight),
+      ];
+    case 'winning':
+      return [winning(later)];
+    case 'losing':
+      return [{ ...winning(later), bag: 42, net: -8 }];
+    case 'fresh':
+      return [{ ...winning(later), day: 1, bag: 50, net: 0, standing: { kind: 'all-even' } }];
+    case 'out':
+      return [{ ...winning(later), bag: 0, net: -50, standing: { kind: 'ranked', position: 4 }, status: 'out' }];
+    case 'closing':
+      return [{ ...winning(createdAt + CLOSING_SOON_MS) }];
+    case 'multiple':
+      return [
+        winning(later),
+        {
+          ...winning(later + 2 * HOUR_MS),
+          id: 'match-laburo',
+          title: 'Los del laburo',
+          playerCount: 6,
+          avatars: [
+            { initials: 'J', tone: 'coral' },
+            { initials: 'A', tone: 'sun' },
+            { initials: 'S', tone: 'violet' },
+          ],
+          day: 2,
+          bag: 45,
+          net: -5,
+          standing: { kind: 'ranked', position: 2 },
+        },
+      ];
+    case 'empty':
+      return [];
+  }
+}
+
+type MockOptions = {
+  scenario?: MockScenario;
+  delayMs?: number;
+  fail?: boolean;
+  failFirstAttempts?: number;
+};
+
+export function createMockMatchCardsSource({
+  scenario = MOCK_SCENARIO,
+  delayMs = MOCK_DELAY_MS,
+  fail = MOCK_FAIL,
+  failFirstAttempts = MOCK_FAIL_FIRST_ATTEMPTS,
+}: MockOptions = {}): MatchCardsSource {
+  let attempts = 0;
+  const cards = buildScenario(scenario, Date.now());
+
+  return {
+    getMatchCards: () =>
+      new Promise((resolve, reject) => {
+        attempts += 1;
+        const shouldFail = fail || attempts <= failFirstAttempts;
+        setTimeout(() => {
+          if (shouldFail) {
+            reject(new Error('Mock match cards source failure'));
+            return;
+          }
+          // Mock "server" decisions: a window past its close reports `closed` (`out` keeps
+          // priority); a played card whose next session opened is playable again.
+          const now = Date.now();
+          resolve(
+            cards.map((card): HomeMatch => {
+              if (card.status === 'played-today') {
+                return Date.parse(card.nextSessionOpensAt) <= now ? reopened(card) : card;
+              }
+              return card.status === 'playable' && Date.parse(card.closesAt) <= now ? { ...card, status: 'closed' } : card;
+            }),
+          );
+        }, delayMs);
+      }),
+  };
+}
+
+export const mockMatchCardsSource = createMockMatchCardsSource();

@@ -1,0 +1,113 @@
+import { useRef } from 'react';
+import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { useTheme, type ColorToken, type LipToken } from '@/theme';
+
+export type ButtonVariant = 'brand' | 'neutral' | 'ghost' | 'coral';
+
+type ButtonProps = {
+  label: string;
+  variant?: ButtonVariant;
+  /** Optional: a button without a destination yet stays pressable but does nothing. */
+  onPress?: () => void;
+  /** Waiting for the server: `surface-2`, no lip, same label (DS "Carga y error"). */
+  disabled?: boolean;
+  accessibilityLabel?: string;
+};
+
+type VariantStyle = {
+  face: ColorToken | 'transparent';
+  text: ColorToken;
+  lip?: LipToken;
+  borderColor?: ColorToken;
+};
+
+const VARIANTS: Record<ButtonVariant, VariantStyle> = {
+  brand: { face: 'brand', text: 'on-brand', lip: 'lip-brand' },
+  neutral: { face: 'surface', text: 'text', lip: 'lip-neutral', borderColor: 'line-strong' },
+  ghost: { face: 'transparent', text: 'text' },
+  coral: { face: 'coral', text: 'on-coral', lip: 'lip-coral' },
+};
+
+const PRESS_DURATION_MS = 100;
+
+/**
+ * DS Button: colored face over a hard 4px lip; it sinks onto the lip when pressed.
+ * iOS draws the lip as a zero-radius shadow, Android as a sibling view behind the face.
+ */
+export function Button({ label, variant = 'brand', onPress, disabled = false, accessibilityLabel }: ButtonProps) {
+  const { colors, lips, lipOffset, size, radius, border, space, fontFamily } = useTheme();
+  const reducedMotion = useReducedMotion();
+  const translateY = useRef(new Animated.Value(0)).current;
+
+  const spec = VARIANTS[variant];
+  const lipColor = !disabled && spec.lip ? lips[spec.lip] : undefined;
+  const faceColor = disabled ? colors['surface-2'] : spec.face === 'transparent' ? 'transparent' : colors[spec.face];
+  const textColor = disabled ? colors['text-muted'] : colors[spec.text];
+
+  const sink = (to: number) => {
+    if (!lipColor) return;
+    if (reducedMotion) {
+      translateY.setValue(to);
+      return;
+    }
+    Animated.timing(translateY, { toValue: to, duration: PRESS_DURATION_MS, useNativeDriver: true }).start();
+  };
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={() => sink(lipOffset)}
+      onPressOut={() => sink(0)}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled }}
+      style={{ paddingBottom: lipColor ? lipOffset : 0 }}>
+      {({ pressed }) => {
+        const showLip = lipColor !== undefined && !pressed;
+        return (
+          <>
+            {showLip && Platform.OS === 'android' && (
+              <View
+                style={[
+                  StyleSheet.absoluteFill,
+                  { top: lipOffset, borderRadius: radius['radius-md'], backgroundColor: lipColor },
+                ]}
+              />
+            )}
+            <Animated.View
+              style={[
+                styles.face,
+                {
+                  minHeight: size['tap-min'],
+                  paddingHorizontal: space['space-6'],
+                  borderRadius: radius['radius-md'],
+                  backgroundColor: faceColor,
+                  transform: [{ translateY }],
+                },
+                spec.borderColor && !disabled
+                  ? { borderWidth: border['border-w'], borderColor: colors[spec.borderColor] }
+                  : null,
+                variant === 'ghost' && pressed && !disabled ? { backgroundColor: colors['surface-2'] } : null,
+                showLip && Platform.OS === 'ios'
+                  ? { shadowColor: lipColor, shadowOffset: { width: 0, height: lipOffset }, shadowRadius: 0, shadowOpacity: 1 }
+                  : null,
+              ]}>
+              {/* DS: display 800 at 17px (bundle.css `.d-btn`). */}
+              <Text style={{ fontFamily: fontFamily.display, fontSize: 17, color: textColor }}>{label}</Text>
+            </Animated.View>
+          </>
+        );
+      }}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  face: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
