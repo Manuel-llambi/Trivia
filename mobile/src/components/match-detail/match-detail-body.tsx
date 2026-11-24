@@ -78,7 +78,16 @@ export function RankingSkeleton() {
 }
 
 /** DS "Carga y error": a `surface-2` block where the content would be, no red. Also used by the Historial tab. */
-export function MatchDetailError({ onRetry }: { onRetry: () => void }) {
+/** DS "Carga y error" block. The message and action default to the connection error (R1). */
+export function MatchDetailError({
+  onRetry,
+  message = 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.',
+  actionLabel = 'Reintentar',
+}: {
+  onRetry: () => void;
+  message?: string;
+  actionLabel?: string;
+}) {
   const { colors, space, radius, typography } = useTheme();
   return (
     <View
@@ -88,10 +97,8 @@ export function MatchDetailError({ onRetry }: { onRetry: () => void }) {
         padding: space['space-4'],
         gap: space['space-4'],
       }}>
-      <Text style={[typography.body, { color: colors['text-muted'] }]}>
-        No pudimos conectarnos. Revisá tu conexión y probá de nuevo.
-      </Text>
-      <Button label="Reintentar" variant="neutral" onPress={onRetry} />
+      <Text style={[typography.body, { color: colors['text-muted'] }]}>{message}</Text>
+      <Button label={actionLabel} variant="neutral" onPress={onRetry} />
     </View>
   );
 }

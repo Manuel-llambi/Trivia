@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -7,6 +7,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ds/button';
 import { TopicReel, type TopicReelMode } from '@/components/ds/topic-reel';
 import { MatchDetailError } from '@/components/match-detail/match-detail-body';
+import { ConfidenceSection } from '@/components/topic-stakes/confidence-section';
+import { mockSessionStartSource } from '@/features/session-start/mock-session-start-source';
+import {
+  areStakesLocked,
+  buildStakesPayload,
+  getStartErrorBlock,
+  isPlayDisabled,
+  showsPlayButton,
+} from '@/features/session-start/session-start';
+import { useSessionStart } from '@/features/session-start/use-session-start';
 import { mockTopicRevealSource } from '@/features/topic-reveal/mock-topic-reveal-source';
 import {
   ACTION_DELAY_MS,
@@ -20,6 +30,8 @@ import {
   type RevealPhase,
 } from '@/features/topic-reveal/topic-reel';
 import { useTopicReveal, type TopicRevealState } from '@/features/topic-reveal/use-topic-reveal';
+import { mockTopicStakesSource } from '@/features/topic-stakes/mock-topic-stakes-source';
+import { useTopicStakes } from '@/features/topic-stakes/use-topic-stakes';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/theme';
 
@@ -35,6 +47,17 @@ type SpinStage = 'spinning' | 'settling' | 'ready';
 export default function TopicRevealScreen() {
   const { matchId } = useLocalSearchParams<{ matchId: string }>();
   const { state, retryLoad, reveal } = useTopicReveal(mockTopicRevealSource, matchId);
+  // Asked as soon as the topic is known, so it is usually ready when the section fades in.
+  // Lives here so "Jugar la sesión" (H10) can send the kept amounts.
+  const topicStakes = useTopicStakes(mockTopicStakesSource, matchId, state.status === 'revealed');
+  // "Jugar la sesión" (H10): the server reserves the stakes and opens the session. On success
+  // this screen is replaced, so going back never reopens stakes that can no longer change.
+  const sessionStart = useSessionStart(mockSessionStartSource, matchId, {
+    onRejected: topicStakes.syncAvailable,
+    onStarted: ({ sessionId }) => router.replace({ pathname: '/session/[sessionId]', params: { sessionId, matchId } }),
+  });
+  const startStatus = sessionStart.state.status;
+  const startBlock = getStartErrorBlock(startStatus);
   const reducedMotion = useReducedMotion();
   const [stage, setStage] = useState<SpinStage>('spinning');
 
@@ -60,16 +83,43 @@ export default function TopicRevealScreen() {
   // The confidence section animates in only after a spin; reopening shows it at once.
   const animateSection = state.status === 'revealed' && state.animate && !reducedMotion;
 
+  // Announces the error block of "Jugar la sesión" (iOS; Android reads the live region).
+  const startMessage = startBlock?.message;
+  useEffect(() => {
+    if (startMessage && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(startMessage);
+  }, [startMessage]);
+
+  /** Sends only what was kept with "Guardar": an open card closes and its draft is dropped. */
+  const playSession = () => {
+    if (topicStakes.load.status !== 'ready') return;
+    const { saved, savedThreshold } = topicStakes.stakes;
+    topicStakes.closeCard();
+    sessionStart.start(buildStakesPayload(saved, savedThreshold, topicStakes.load.context.atLeastTiers));
+  };
+  const backToMatch = () => router.dismissTo({ pathname: '/match/[id]', params: { id: matchId } });
+
+  const isPlay = action?.kind === 'play';
   const footer = action ? (
     <>
       {phase === 'request-error' && <MatchDetailError onRetry={reveal} />}
-      <Button
-        label={action.label}
-        variant="brand"
-        disabled={action.disabled}
-        // "Jugar la sesión" reserves the confidence and starts the questions: pending (H10).
-        onPress={action.kind === 'discover' ? reveal : undefined}
-      />
+      {isPlay && startBlock && (
+        <View accessibilityLiveRegion="polite">
+          <MatchDetailError
+            message={startBlock.message}
+            actionLabel={startBlock.actionLabel}
+            onRetry={startBlock.action === 'retry' ? playSession : backToMatch}
+          />
+        </View>
+      )}
+      {(!isPlay || showsPlayButton(startStatus)) && (
+        <Button
+          label={action.label}
+          variant="brand"
+          disabled={action.disabled || (isPlay && isPlayDisabled(topicStakes.load.status, startStatus))}
+          busy={isPlay && startStatus === 'sending'}
+          onPress={isPlay ? playSession : reveal}
+        />
+      )}
     </>
   ) : undefined;
 
@@ -83,8 +133,16 @@ export default function TopicRevealScreen() {
       )}
       {showsConfidenceSection(phase) && (
         <ConfidenceSectionSlot animate={animateSection}>
-          {/* TODO(H8, H9, H10): "¿Confiás en tu conocimiento?", chip de pulsos disponibles y TopicBetCard. */}
-          {null}
+          <ConfidenceSection
+            load={topicStakes.load}
+            stakes={topicStakes.stakes}
+            onRetry={topicStakes.retry}
+            onToggle={topicStakes.toggle}
+            onSelect={topicStakes.select}
+            onSelectThreshold={topicStakes.pickThreshold}
+            onSave={topicStakes.save}
+            locked={areStakesLocked(startStatus)}
+          />
         </ConfidenceSectionSlot>
       )}
     </Screen>
@@ -119,7 +177,7 @@ function getReelMode(state: TopicRevealState, stage: SpinStage, onSettled: () =>
 }
 
 /**
- * Place of the confidence section (H8 to H10) under the reel. It fades in and rises
+ * Place of the confidence section (H8, H9) under the reel. It fades in and rises
  * 14px, 650 ms after the reel stops (prototype); with reduced motion it just appears.
  */
 function ConfidenceSectionSlot({ animate, children }: { animate: boolean; children: ReactNode }) {

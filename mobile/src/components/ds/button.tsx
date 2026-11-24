@@ -13,12 +13,19 @@ type ButtonProps = {
   onPress?: () => void;
   /** Waiting for the server: `surface-2`, no lip, same label (DS "Carga y error"). */
   disabled?: boolean;
+  /**
+   * Sending to the server (H10 "Jugar la sesión"): looks like `disabled` and announces busy.
+   * No spinner (DS "Carga y error").
+   */
+  busy?: boolean;
   accessibilityLabel?: string;
   /**
    * Square icon button (DS "Botón de ícono cuadrado": cerrar, volver): `tap-min` square,
    * only the icon is drawn and `label` becomes the accessible name. Not a new variant.
    */
   icon?: ReactNode;
+  /** Small icon before the label ("Guardar" with its check mark). Decorative. */
+  leadingIcon?: ReactNode;
 };
 
 type VariantStyle = {
@@ -41,10 +48,20 @@ const PRESS_DURATION_MS = 100;
  * DS Button: colored face over a hard 4px lip; it sinks onto the lip when pressed.
  * iOS draws the lip as a zero-radius shadow, Android as a sibling view behind the face.
  */
-export function Button({ label, variant = 'brand', onPress, disabled = false, accessibilityLabel, icon }: ButtonProps) {
+export function Button({
+  label,
+  variant = 'brand',
+  onPress,
+  disabled: disabledProp = false,
+  busy = false,
+  accessibilityLabel,
+  icon,
+  leadingIcon,
+}: ButtonProps) {
   const { colors, lips, lipOffset, size, radius, border, space, fontFamily } = useTheme();
   const reducedMotion = useReducedMotion();
   const translateY = useRef(new Animated.Value(0)).current;
+  const disabled = disabledProp || busy;
 
   const spec = VARIANTS[variant];
   const lipColor = !disabled && spec.lip ? lips[spec.lip] : undefined;
@@ -68,7 +85,7 @@ export function Button({ label, variant = 'brand', onPress, disabled = false, ac
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, busy }}
       style={[{ paddingBottom: lipColor ? lipOffset : 0 }, icon ? styles.iconButton : null]}>
       {({ pressed }) => {
         const showLip = lipColor !== undefined && !pressed;
@@ -102,8 +119,11 @@ export function Button({ label, variant = 'brand', onPress, disabled = false, ac
                   : null,
               ]}>
               {icon ?? (
-                // DS: display 800 at 17px (bundle.css `.d-btn`).
-                <Text style={{ fontFamily: fontFamily.display, fontSize: 17, color: textColor }}>{label}</Text>
+                <View style={[styles.labelRow, { gap: space['space-2'] }]}>
+                  {leadingIcon}
+                  {/* DS: display 800 at 17px (bundle.css `.d-btn`). */}
+                  <Text style={{ fontFamily: fontFamily.display, fontSize: 17, color: textColor }}>{label}</Text>
+                </View>
               )}
             </Animated.View>
           </>
@@ -120,5 +140,9 @@ const styles = StyleSheet.create({
   face: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
 });
