@@ -7,7 +7,6 @@ import {
   formatResultAnnouncement,
   formatResultOptionLabel,
   getOptionDisplay,
-  nextDestination,
   restoreAnswered,
   namesCorrectOption,
   resultMark,
@@ -70,11 +69,6 @@ describe('correct result', () => {
     expect(formatResultAnnouncement('Acertaste', formatMovement(5), 'El Amazonas recorre unos 6.400 km.')).toBe(
       'Acertaste, más 5 pulsos. El Amazonas recorre unos 6.400 km.',
     );
-  });
-
-  it('goes to the next question, and to the day summary after the last one', () => {
-    expect(nextDestination(CORRECT)).toBe('next-question');
-    expect(nextDestination({ ...CORRECT, sessionComplete: true })).toBe('day-summary');
   });
 
   it('restores a recorded result without sending again', () => {

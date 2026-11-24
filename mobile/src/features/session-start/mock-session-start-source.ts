@@ -1,9 +1,12 @@
+import { recordSessionOpened } from './mock-session-registry';
 import type { SessionStartSource, StartSessionRequest, StartSessionResult } from './session-start-source';
 
 /**
  * Temporary mock adapter until the Supabase backend exists. It ignores the match (it only
  * echoes it back) and, like the server, answers the same request id with the first result,
- * so a double tap or a retry never reserves twice. Tweak these constants in Expo Go:
+ * so a double tap or a retry never reserves twice. A started session is recorded as open in
+ * the shared mock registry, so the Match detail offers to go back into it (H16). Tweak these
+ * constants in Expo Go:
  * - MOCK_SESSION_START_SCENARIO:
  *   started (the session opens and the app goes to the first question),
  *   window-closed (the window closed before the tap: "Esta sesión ya cerró. No se movieron
@@ -32,6 +35,11 @@ type MockOptions = {
   bag?: number;
 };
 
+/** The mock server opens one session per match and day. */
+export function mockSessionIdFor(matchId: string): string {
+  return `mock-session-${matchId}`;
+}
+
 function reservedOf({ stakes }: StartSessionRequest): number {
   return stakes.winSession + (stakes.atLeast?.amount ?? 0);
 }
@@ -57,10 +65,12 @@ export function createMockSessionStartSource({
       return { status: 'insufficient-pulsos', matchId, availablePulsos: bag };
     }
     const available = scenario === 'insufficient-pulsos' ? bag : 62;
+    const sessionId = mockSessionIdFor(matchId);
+    recordSessionOpened(matchId, sessionId);
     return {
       status: 'started',
       matchId,
-      sessionId: `mock-session-${matchId}`,
+      sessionId,
       reservedPulsos: reserved,
       availablePulsos: Math.max(0, available - reserved),
     };

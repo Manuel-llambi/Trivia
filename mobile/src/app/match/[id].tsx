@@ -1,6 +1,6 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,6 +20,7 @@ import { useCountdown } from '@/features/home/use-countdown';
 import {
   formatHeaderSubtitle,
   getBottomAction,
+  getPlayTarget,
   showClosedChip,
 } from '@/features/match-detail/match-detail-format';
 import type { MatchDetail } from '@/features/match-detail/match-detail-source';
@@ -64,12 +65,34 @@ export default function MatchDetailScreen() {
   };
   const scrollRef = useRef<ScrollViewInstance>(null);
 
+  // Coming back from the session ("Salir", the last question) or the topic screen: the server
+  // may now report an open session or a played one, so reload silently (not on the first focus,
+  // which the initial load already covers).
+  const focusedBefore = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focusedBefore.current) {
+        refresh();
+        refreshHistory();
+      }
+      focusedBefore.current = true;
+    }, [refresh, refreshHistory]),
+  );
+
   // Back always returns to the home (H2), also when the screen was opened by a deep link.
   const goBack = () => router.dismissTo('/');
 
   // "Ver ranking" after the window closed: we are already here, so it shows the Ranking tab
   // from the top (provisional, R6 names the button but not its effect on this screen).
-  const playSession = () => router.push({ pathname: '/topic/[matchId]', params: { matchId: id } });
+  // With a session already open, straight back into it (H16); otherwise the topic draw (H6).
+  const playSession = (detail: MatchDetail) => {
+    const target = getPlayTarget(detail.myStatus, detail.openSessionId);
+    if (target.kind === 'session') {
+      router.push({ pathname: '/session/[sessionId]', params: { sessionId: target.sessionId, matchId: id } });
+    } else {
+      router.push({ pathname: '/topic/[matchId]', params: { matchId: id } });
+    }
+  };
 
   const showRanking = () => {
     setTab('ranking');
@@ -86,7 +109,7 @@ export default function MatchDetailScreen() {
         onBack={goBack}
         onWindowExpired={onWindowExpired}
         onViewRanking={showRanking}
-        onPlaySession={playSession}
+        onPlaySession={() => playSession(state.detail)}
         scrollRef={scrollRef}
       />
     );
@@ -141,8 +164,9 @@ function ReadyMatchDetail({
   const action = getBottomAction(detail.windowStatus, detail.myStatus);
 
   const footer =
-    action === 'play' ? (
-      // Opens "Descubrí el tema de hoy" (H6).
+    action === 'play' || action === 'resume' ? (
+      // Opens "Descubrí el tema de hoy" (H6), or goes back into the open session (H16; same
+      // label, provisional: no copy defined for resuming).
       <Button label="Jugar la sesión" variant="brand" onPress={onPlaySession} />
     ) : action === 'view-ranking' ? (
       <Button label="Ver ranking" variant="neutral" onPress={onViewRanking} />

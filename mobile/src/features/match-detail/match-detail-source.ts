@@ -37,10 +37,12 @@ export type RankingEntry = {
 /**
  * Today's session for the signed-in player:
  * - `to-play`: not played yet (can play while the window is open).
+ * - `in-session`: today's session started and still has questions (the player left or lost
+ *   the connection, H16); `openSessionId` says which one to go back to.
  * - `played-today`: already played today's session.
  * - `out`: expelled from the match (no play button, ranking still shown).
  */
-export type MyMatchStatus = 'to-play' | 'played-today' | 'out';
+export type MyMatchStatus = 'to-play' | 'in-session' | 'played-today' | 'out';
 
 /** Whether today's session window is open, as reported by the server. */
 export type WindowStatus = 'open' | 'closed';
@@ -55,6 +57,8 @@ export type MatchDetail = {
   closesAt: string;
   windowStatus: WindowStatus;
   myStatus: MyMatchStatus;
+  /** Today's open session when `myStatus` is `in-session` (H16); null otherwise. */
+  openSessionId: string | null;
   /** Own position (frozen when out), ties resolved by the server. */
   myPosition: number;
   /** Net of the whole match so far, signed (N8: "Tu puesto" always shows the match net). */

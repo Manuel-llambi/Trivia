@@ -37,7 +37,6 @@ import {
   formatResultOptionLabel,
   getOptionDisplay,
   namesCorrectOption,
-  nextDestination,
   resultMark,
   resultNote,
   resultTitle,
@@ -69,8 +68,15 @@ const PROMPT_LINE = 34;
  * reference image): the timer stays at 0, the correct option says "Correcta", the other three
  * dim and none shows as chosen; the card says "Se terminó el tiempo" with "0 pulsos" and "Cuenta
  * como error, no perdiste pulsos." before the explanation. "Siguiente pregunta" loads the next
- * question; after the last one it goes back to the Match detail (provisional until the day
- * summary, H17).
+ * question; after the last one it tells the server and goes back to the Match detail
+ * (provisional until the day summary, H17).
+ *
+ * Leaving and coming back (H16): the close button and the system back button open "¿Salir de
+ * la sesión?"; "Salir" goes back to the Match detail while the server clock keeps running. The
+ * Match detail brings the player back here, and the screen shows whatever the server reports,
+ * with no intermediate screen: the question on screen with its time left, a recorded result
+ * (answered before the connection dropped, or expired while away), the next pending question,
+ * or the closed block when the window closed. Nothing is resumed from a local clock.
  */
 export default function QuestionScreen() {
   const { sessionId, matchId } = useLocalSearchParams<{ sessionId: string; matchId?: string }>();
@@ -95,7 +101,8 @@ export default function QuestionScreen() {
     return () => subscription.remove();
   }, [load.status]);
 
-  // Nothing left to play: back to the Match detail (provisional until H17).
+  // Nothing left to play (the server confirmed the last question, or the player came back to
+  // a finished session): back to the Match detail (provisional until H17).
   useEffect(() => {
     if (load.status !== 'complete') return;
     if (matchId) router.dismissTo({ pathname: '/match/[id]', params: { id: matchId } });
@@ -117,12 +124,6 @@ export default function QuestionScreen() {
   useEffect(() => {
     if (resultShown) scrollRef.current?.scrollToEnd({ animated: !reducedMotion });
   }, [resultShown, reducedMotion]);
-
-  const next = () => {
-    // After the 7th: day summary (H17); until it exists, the Match detail.
-    if (nextDestination(answer.verdict) === 'day-summary') backToMatch();
-    else loadNext();
-  };
 
   const action = question ? getFooterAction(answer) : null;
   const onBlockAction = block?.action === 'back' ? backToMatch : block?.action === 'reload' ? reload : retry;
@@ -159,7 +160,8 @@ export default function QuestionScreen() {
             {action?.kind === 'answer' && (
               <Button label="Responder" variant="brand" disabled={action.disabled} busy={action.busy} onPress={submit} />
             )}
-            {action?.kind === 'next' && <Button label="Siguiente pregunta" variant="brand" onPress={next} />}
+            {/* After the 7th the server answers `session-complete` and the effect above leaves. */}
+            {action?.kind === 'next' && <Button label="Siguiente pregunta" variant="brand" onPress={loadNext} />}
           </>
         }>
         {question ? (

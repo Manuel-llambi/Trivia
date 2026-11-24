@@ -1,3 +1,6 @@
+import { mockSessionIdFor } from '@/features/session-start/mock-session-start-source';
+import { recordSessionOpened, sessionStatusFor } from '@/features/session-start/mock-session-registry';
+
 import type { MatchDetail, MatchDetailSource, RankingEntry } from './match-detail-source';
 
 /**
@@ -8,7 +11,12 @@ import type { MatchDetail, MatchDetailSource, RankingEntry } from './match-detai
  *   reference (Match Detail/Ranking.png), tie (1º, 2º, 2º, 4º), tie-first (two 1º),
  *   losing (negative net), even (net 0, "sin cambios"), closing (window closes after 15 s
  *   with the screen open), closed (window already closed, not played), played (already
- *   played today), out (I am expelled: "Sin pulsos", no play button), many (12 players, scroll).
+ *   played today), out (I am expelled: "Sin pulsos", no play button), many (12 players, scroll),
+ *   in-session (today's session was started in an earlier run and left half way, H16:
+ *   "Jugar la sesión" goes straight back into it; MOCK_QUESTION_SCENARIO picks what the
+ *   question screen finds: `resume`, `answered`, `answered-expired`, `closed`...).
+ *   In every scenario where it is my turn, a session started from the topic screen is
+ *   reported as open (`in-session`) until its last question, and then as played today.
  * - MOCK_DELAY_MS: how long the loading skeleton stays on screen.
  * - MOCK_FAIL: true to show the error block (tap "Reintentar").
  * - MOCK_FAIL_FIRST_ATTEMPTS: fail only the first N calls, so retry succeeds afterwards.
@@ -23,7 +31,8 @@ export type MockMatchDetailScenario =
   | 'closed'
   | 'played'
   | 'out'
-  | 'many';
+  | 'many'
+  | 'in-session';
 
 export const MOCK_SCENARIO: MockMatchDetailScenario = 'reference';
 export const MOCK_DELAY_MS = 800;
@@ -76,6 +85,7 @@ const reference = (closesAtMs: number): MatchDetail => ({
   closesAt: new Date(closesAtMs).toISOString(),
   windowStatus: 'open',
   myStatus: 'to-play',
+  openSessionId: null,
   myPosition: 3,
   myNet: 24,
   ranking: referenceRanking(),
@@ -136,6 +146,9 @@ function buildScenario(scenario: MockMatchDetailScenario, createdAt: number): Ma
       return reference(createdAt - HOUR_MS);
     case 'played':
       return { ...base, myStatus: 'played-today' };
+    case 'in-session':
+      // Opened in an earlier run: recorded in the shared registry on the first request.
+      return base;
     case 'out':
       return {
         ...base,
@@ -173,6 +186,18 @@ function buildScenario(scenario: MockMatchDetailScenario, createdAt: number): Ma
   }
 }
 
+/**
+ * Today's session as the shared registry knows it (H16): open while it has questions left,
+ * played once the player moved on from the last one. Only when it is my turn.
+ */
+function todaysSession(matchId: string, detail: MatchDetail): Pick<MatchDetail, 'myStatus' | 'openSessionId'> {
+  if (detail.myStatus !== 'to-play') return { myStatus: detail.myStatus, openSessionId: null };
+  const session = sessionStatusFor(matchId);
+  if (session?.status === 'open') return { myStatus: 'in-session', openSessionId: session.sessionId };
+  if (session?.status === 'complete') return { myStatus: 'played-today', openSessionId: null };
+  return { myStatus: 'to-play', openSessionId: null };
+}
+
 type MockOptions = {
   scenario?: MockMatchDetailScenario;
   delayMs?: number;
@@ -200,10 +225,16 @@ export function createMockMatchDetailSource({
             reject(new Error('Mock match detail source failure'));
             return;
           }
+          if (!detail && scenario === 'in-session') recordSessionOpened(matchId, mockSessionIdFor(matchId));
           detail ??= buildScenario(scenario, Date.now());
           // Mock "server" decision: a window past its close reports `closed`.
           const closed = Date.parse(detail.closesAt) <= Date.now();
-          resolve({ ...detail, id: matchId, windowStatus: closed ? 'closed' : detail.windowStatus });
+          resolve({
+            ...detail,
+            ...todaysSession(matchId, detail),
+            id: matchId,
+            windowStatus: closed ? 'closed' : detail.windowStatus,
+          });
         }, delayMs);
       }),
   };

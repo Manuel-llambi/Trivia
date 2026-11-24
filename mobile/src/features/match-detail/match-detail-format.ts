@@ -66,17 +66,33 @@ export function buildMyStandingA11yLabel(position: number, net: number): string 
   return `Tu puesto: ${formatOrdinal(position)}, ${result}`;
 }
 
-export type BottomAction = 'play' | 'view-ranking' | 'none';
+export type BottomAction = 'play' | 'resume' | 'view-ranking' | 'none';
 
 /**
  * Button at the foot of the screen, from server flags:
  * - "Jugar la sesión" only when it is my turn and the window is open;
+ * - session started and still open (H16): the same button goes back into it (`resume`);
  * - window closed without having played: `neutral` "Ver ranking" (R6);
- * - played today or out of the match: no button (the ranking stays visible).
+ * - played today, out of the match, or a started session whose window closed (the missing
+ *   questions count as wrong, so it counts as played): no button (the ranking stays visible).
  */
 export function getBottomAction(windowStatus: WindowStatus, myStatus: MyMatchStatus): BottomAction {
+  if (myStatus === 'in-session') return windowStatus === 'open' ? 'resume' : 'none';
   if (myStatus !== 'to-play') return 'none';
   return windowStatus === 'open' ? 'play' : 'view-ranking';
+}
+
+/**
+ * Where "Jugar la sesión" leads (H16): with a session already open, straight to its question
+ * screen, with no intermediate screen and without drawing the topic or reserving again;
+ * otherwise to "Descubrí el tema de hoy" (H6).
+ */
+export function getPlayTarget(
+  myStatus: MyMatchStatus,
+  openSessionId: string | null,
+): { kind: 'topic' } | { kind: 'session'; sessionId: string } {
+  if (myStatus === 'in-session' && openSessionId) return { kind: 'session', sessionId: openSessionId };
+  return { kind: 'topic' };
 }
 
 /** "Cerrada" chip (R6). "Fuera de la partida" takes priority over "Cerrada" (N4), so it is hidden when out. */

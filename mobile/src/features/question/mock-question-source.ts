@@ -1,3 +1,5 @@
+import { recordSessionCompleted } from '../session-start/mock-session-registry';
+
 import type {
   AnswerResult,
   CurrentQuestionResult,
@@ -25,11 +27,19 @@ import type {
  *     on the recorded result, H12),
  *   answered-wrong (question 3 of 7 already answered wrong: A, Paraná, with 5 at 0:09; opens on
  *     "No era esa" with "-5 pulsos", H13; no reference image),
- *   answered-expired (question 3 of 7 already over: time ran out without "Responder"; opens on
- *     "Se terminó el tiempo" with "0 pulsos" and 57 available, H14; no reference image),
+ *   answered-expired (question 3 of 7 was delivered 30 s ago and nothing reached the server:
+ *     the server settles it as expired when the player comes back, so the screen opens on "Se
+ *     terminó el tiempo" with "0 pulsos" and 57 available, H14 and H16; no reference image),
  *   last (starts at question 7 of 7: after its result "Siguiente pregunta" leaves the session),
  *   window-closes (the window closes before the first answer arrives: closed block),
- *   closed (the window is already closed when the screen opens).
+ *   closed (the window is already closed when the screen opens: the missing questions count as
+ *     wrong with no Pulsos, H16).
+ * Coming back (H16): the session lives in memory for the whole app run, so leaving with "Salir"
+ * and entering again from the Match detail resumes it with the server clock: the question on
+ * screen keeps running while away (back with time: the time left; back after 22 s: settled as
+ * expired and shown first), and a question not delivered yet does not start until it is. After
+ * the last question, "Siguiente pregunta" tells the server, which records the session as
+ * complete (the Match detail then reports it as played today).
  * - MOCK_QUESTION_DELAY_MS / MOCK_QUESTION_FAIL / MOCK_QUESTION_FAIL_FIRST_ATTEMPTS: loading
  *   a question (skeleton, then the error block with "Reintentar").
  * - MOCK_ANSWER_DELAY_MS: how long "Responder" stays busy. Above the 2 s margin, an answer
@@ -248,9 +258,8 @@ export function createMockQuestionSource({
         settle(session, question, optionId, ANSWERED_STAKE);
       }
       if (scenario === 'answered-expired') {
-        // Time ran out while away: nothing reached the server, so it is wrong with 0 Pulsos.
+        // Delivered before leaving and never answered: settled as expired on the next load.
         session.deliveredAt = now() - EXPIRED_ELAPSED_MS;
-        settle(session, QUESTIONS[session.index], null, 0);
       }
     }
     return session;
@@ -359,7 +368,17 @@ export function createMockQuestionSource({
         moveOn(session, afterQuestionId);
         if (session.onScreen) return { status: 'answered', question: payloadOf(session), verdict: session.onScreen };
         if (session.closed) return { status: 'session-closed' };
-        if (!current(session)) return { status: 'session-complete' };
+        const question = current(session);
+        if (!question) {
+          recordSessionCompleted(sessionId);
+          return { status: 'session-complete' };
+        }
+        // Back after the accepted window (H16): the question on screen is over, wrong with 0
+        // Pulsos; a stake chosen without "Responder" never arrived, so nothing is lost.
+        if (session.deliveredAt !== null && now() - session.deliveredAt > ACCEPTED_MS) {
+          const verdict = settle(session, question, null, 0);
+          return { status: 'answered', question: payloadOf(session), verdict };
+        }
         return { status: 'question', question: payloadOf(session) };
       });
     },

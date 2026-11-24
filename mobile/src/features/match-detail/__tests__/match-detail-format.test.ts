@@ -11,6 +11,7 @@ import {
   formatRowName,
   formatRowSummary,
   getBottomAction,
+  getPlayTarget,
   isDimmedRow,
   showClosedChip,
 } from '../match-detail-format';
@@ -131,6 +132,19 @@ describe('getBottomAction', () => {
     expect(getBottomAction('closed', 'played-today')).toBe('none');
     expect(getBottomAction('open', 'out')).toBe('none');
     expect(getBottomAction('closed', 'out')).toBe('none');
+  });
+});
+
+describe('resuming an open session (H16)', () => {
+  it('keeps the play button while the session is open, and none once its window closed', () => {
+    expect(getBottomAction('open', 'in-session')).toBe('resume');
+    expect(getBottomAction('closed', 'in-session')).toBe('none');
+  });
+
+  it('goes straight to the open session, otherwise to the topic draw', () => {
+    expect(getPlayTarget('in-session', 'session-1')).toEqual({ kind: 'session', sessionId: 'session-1' });
+    expect(getPlayTarget('to-play', null)).toEqual({ kind: 'topic' });
+    expect(getPlayTarget('in-session', null)).toEqual({ kind: 'topic' });
   });
 });
 

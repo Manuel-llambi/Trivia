@@ -120,14 +120,6 @@ export function formatResultAnnouncement(
 }
 
 /**
- * Where "Siguiente pregunta" goes: the next question, or out of the session after the last one
- * (the day summary, H17; until it exists, the Match detail).
- */
-export function nextDestination(verdict: QuestionVerdict | null): 'next-question' | 'day-summary' {
-  return verdict?.sessionComplete ? 'day-summary' : 'next-question';
-}
-
-/**
  * The question was already answered when the screen loaded it (connection dropped after
  * answering): rebuilds the settled state from the recorded verdict, with the option the server
  * recorded and the timer frozen where the server received the answer (0 when time was over).
