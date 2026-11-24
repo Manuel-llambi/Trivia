@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Estado del proyecto
 
-Repositorio de una app móvil de trivia (nombre provisorio "Trivia confianza"), en la transición de diseño a código. La definición de producto y diseño está completa y escrita en español rioplatense (voseo). Implementadas H1 a H6 y H8 a H14 (solo frontend, datos simulados); el avance por historia está en `docs/04-implementacion/progreso.md`. Remoto: `https://github.com/Manuel-llambi/Trivia` (rama `main`).
+Repositorio de una app móvil de trivia (nombre provisorio "Trivia confianza"), en la transición de diseño a código. La definición de producto y diseño está completa y escrita en español rioplatense (voseo). Implementadas H1 a H6, H8 a H14 y H16 (solo frontend, datos simulados); el avance por historia está en `docs/04-implementacion/progreso.md`. Remoto: `https://github.com/Manuel-llambi/Trivia` (rama `main`).
 
 Avance del pipeline del primer flujo: 21 historias en `docs/02-historias/historias.md` (H7 y H15 se eliminaron el 21 de noviembre de 2026 junto con el promedio global del tema y el reporte de preguntas; los números de las demás no se reasignan). Las 21 están mapeadas en `docs/03-component-maps/` (23 de noviembre de 2026). Los conflictos entre mapas N1–N8 de `_consistency-report.md` los resolvió el PO el 23 de noviembre de 2026 y ya están volcados en los mapas (quedan abiertos algunos detalles que el reporte marca como "Sigue abierto"). Desde el 23 de noviembre de 2026 no hay topes de apuesta: el único límite son los Pulsos disponibles.
 
