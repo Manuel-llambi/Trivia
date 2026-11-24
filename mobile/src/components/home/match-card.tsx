@@ -28,9 +28,9 @@ type MatchCardProps = {
   card: MatchCardData;
   /** Time left to `card.closesAt`, from the countdown hook. */
   remainingMs: number;
-  /** "Jugar": destination pending (Match detail, H4). */
+  /** "Jugar": opens the Match detail (H4). */
   onPlay?: () => void;
-  /** "Ver ranking": destination pending (Match detail without play button, H4). */
+  /** "Ver ranking": opens the Match detail (H4), which shows no play button. */
   onViewRanking?: () => void;
 };
 

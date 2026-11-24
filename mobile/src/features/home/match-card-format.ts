@@ -26,14 +26,25 @@ export function formatPulsos(amount: number): string {
   return amount === 1 ? '1 pulso' : `${amount} pulsos`;
 }
 
+/**
+ * Match net split into the signed figure and its words, so a screen can size them apart
+ * ("+24" big, "pulsos ganados" small in Match detail). Zero has no figure: "sin cambios".
+ */
+export type NetParts = { amount: string | null; words: string; tone: NetTone };
+
+export function formatNetParts(net: number): NetParts {
+  if (net === 0) return { amount: null, words: 'sin cambios', tone: 'muted' };
+  const abs = Math.abs(net);
+  const noun = abs === 1 ? 'pulso' : 'pulsos';
+  if (net > 0) return { amount: `+${abs}`, words: `${noun} ${abs === 1 ? 'ganado' : 'ganados'}`, tone: 'gain' };
+  return { amount: `-${abs}`, words: `${noun} ${abs === 1 ? 'perdido' : 'perdidos'}`, tone: 'loss' };
+}
+
 /** Net line under the bag: signed and colored; zero is neutral; out of the match reads "sin pulsos". */
 export function formatNet(net: number, status: MatchCardStatus): { text: string; tone: NetTone } {
   if (status === 'out') return { text: 'sin pulsos', tone: 'muted' };
-  if (net === 0) return { text: 'sin cambios', tone: 'muted' };
-  const abs = Math.abs(net);
-  const noun = abs === 1 ? 'pulso' : 'pulsos';
-  if (net > 0) return { text: `+${abs} ${noun} ${abs === 1 ? 'ganado' : 'ganados'}`, tone: 'gain' };
-  return { text: `-${abs} ${noun} ${abs === 1 ? 'perdido' : 'perdidos'}`, tone: 'loss' };
+  const parts = formatNetParts(net);
+  return { text: parts.amount === null ? parts.words : `${parts.amount} ${parts.words}`, tone: parts.tone };
 }
 
 /** Position value: "Vas 2º", "Quedaste 4º" when out, "Todos 0" while everyone is even. */

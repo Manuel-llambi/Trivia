@@ -1,0 +1,212 @@
+import type { MatchDetail, MatchDetailSource, RankingEntry } from './match-detail-source';
+
+/**
+ * Temporary mock adapter until the Supabase backend exists. It ignores the match id
+ * (it only echoes it back) and returns the same scenario for every match.
+ * Tweak these constants to preview each state in Expo Go:
+ * - MOCK_SCENARIO:
+ *   reference (Match Detail/Ranking.png), tie (1º, 2º, 2º, 4º), tie-first (two 1º),
+ *   losing (negative net), even (net 0, "sin cambios"), closing (window closes after 15 s
+ *   with the screen open), closed (window already closed, not played), played (already
+ *   played today), out (I am expelled: "Sin pulsos", no play button), many (12 players, scroll).
+ * - MOCK_DELAY_MS: how long the loading skeleton stays on screen.
+ * - MOCK_FAIL: true to show the error block (tap "Reintentar").
+ * - MOCK_FAIL_FIRST_ATTEMPTS: fail only the first N calls, so retry succeeds afterwards.
+ */
+export type MockMatchDetailScenario =
+  | 'reference'
+  | 'tie'
+  | 'tie-first'
+  | 'losing'
+  | 'even'
+  | 'closing'
+  | 'closed'
+  | 'played'
+  | 'out'
+  | 'many';
+
+export const MOCK_SCENARIO: MockMatchDetailScenario = 'reference';
+export const MOCK_DELAY_MS = 800;
+export const MOCK_FAIL = false;
+export const MOCK_FAIL_FIRST_ATTEMPTS = 0;
+
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+/** Closing window for the `closing` scenario, so the screen can be seen updating itself. */
+const CLOSING_SOON_MS = 15 * 1000;
+
+const active = { kind: 'active' } as const;
+
+type RowSeed = Omit<RankingEntry, 'participantId' | 'isMe' | 'status'> &
+  Partial<Pick<RankingEntry, 'isMe' | 'status'>>;
+
+const rows = (seeds: RowSeed[]): RankingEntry[] =>
+  seeds.map((seed, index) => ({
+    participantId: `participant-${index + 1}`,
+    isMe: false,
+    status: active,
+    ...seed,
+  }));
+
+/** Values from the reference screen (Match Detail/Ranking.png). */
+const referenceRanking = (): RankingEntry[] =>
+  rows([
+    { position: 1, name: 'Sofía', initials: 'SO', tone: 'sun', correctAnswers: 17, bag: 128 },
+    { position: 2, name: 'Martín', initials: 'MA', tone: 'violet', correctAnswers: 16, bag: 112 },
+    { position: 3, name: 'Manuel', initials: 'VO', tone: 'sky', correctAnswers: 15, bag: 104, isMe: true },
+    { position: 4, name: 'Lucía', initials: 'LU', tone: 'brand', correctAnswers: 13, bag: 91 },
+    { position: 5, name: 'Diego', initials: 'DI', tone: 'coral', correctAnswers: 12, bag: 86 },
+    {
+      position: 6,
+      name: 'Camila',
+      initials: 'CA',
+      tone: 'violet',
+      correctAnswers: 4,
+      bag: 40,
+      status: { kind: 'inactive', daysMissed: 2 },
+    },
+  ]);
+
+const reference = (closesAtMs: number): MatchDetail => ({
+  id: 'match-viernes',
+  title: 'Trivia de los viernes',
+  day: 3,
+  totalDays: 5,
+  playerCount: 6,
+  closesAt: new Date(closesAtMs).toISOString(),
+  windowStatus: 'open',
+  myStatus: 'to-play',
+  myPosition: 3,
+  myNet: 24,
+  ranking: referenceRanking(),
+});
+
+const MANY_NAMES = ['Sofía', 'Martín', 'Lucía', 'Diego', 'Camila', 'Joaquín', 'Ana', 'Federico', 'Manuel', 'Julia', 'Tomás', 'Paula'];
+const TONES: RankingEntry['tone'][] = ['sun', 'violet', 'brand', 'coral', 'sky'];
+
+function buildScenario(scenario: MockMatchDetailScenario, createdAt: number): MatchDetail {
+  const later = createdAt + 6 * HOUR_MS + 20 * MINUTE_MS;
+  const base = reference(later);
+  switch (scenario) {
+    case 'reference':
+      return base;
+    case 'tie':
+      return {
+        ...base,
+        myPosition: 2,
+        myNet: 32,
+        ranking: base.ranking.map((row) => (row.isMe ? { ...row, position: 2, bag: 112 } : row)),
+      };
+    case 'tie-first':
+      return {
+        ...base,
+        ranking: base.ranking.map((row) => (row.position === 2 ? { ...row, position: 1, bag: 128 } : row)),
+      };
+    case 'losing':
+      return {
+        ...base,
+        myPosition: 5,
+        myNet: -8,
+        ranking: rows([
+          { position: 1, name: 'Sofía', initials: 'SO', tone: 'sun', correctAnswers: 17, bag: 128 },
+          { position: 2, name: 'Martín', initials: 'MA', tone: 'violet', correctAnswers: 16, bag: 112 },
+          { position: 3, name: 'Lucía', initials: 'LU', tone: 'brand', correctAnswers: 13, bag: 91 },
+          { position: 4, name: 'Diego', initials: 'DI', tone: 'coral', correctAnswers: 12, bag: 86 },
+          { position: 5, name: 'Manuel', initials: 'VO', tone: 'sky', correctAnswers: 10, bag: 72, isMe: true },
+          { position: 6, name: 'Camila', initials: 'CA', tone: 'violet', correctAnswers: 4, bag: 40, status: { kind: 'inactive', daysMissed: 1 } },
+        ]),
+      };
+    case 'even':
+      return {
+        ...base,
+        myPosition: 5,
+        myNet: 0,
+        ranking: rows([
+          { position: 1, name: 'Sofía', initials: 'SO', tone: 'sun', correctAnswers: 17, bag: 128 },
+          { position: 2, name: 'Martín', initials: 'MA', tone: 'violet', correctAnswers: 16, bag: 112 },
+          { position: 3, name: 'Lucía', initials: 'LU', tone: 'brand', correctAnswers: 13, bag: 91 },
+          { position: 4, name: 'Diego', initials: 'DI', tone: 'coral', correctAnswers: 12, bag: 86 },
+          { position: 5, name: 'Manuel', initials: 'VO', tone: 'sky', correctAnswers: 11, bag: 80, isMe: true },
+          { position: 6, name: 'Camila', initials: 'CA', tone: 'violet', correctAnswers: 4, bag: 40, status: { kind: 'inactive', daysMissed: 2 } },
+        ]),
+      };
+    case 'closing':
+      return reference(createdAt + CLOSING_SOON_MS);
+    case 'closed':
+      return reference(createdAt - HOUR_MS);
+    case 'played':
+      return { ...base, myStatus: 'played-today' };
+    case 'out':
+      return {
+        ...base,
+        myStatus: 'out',
+        myPosition: 6,
+        myNet: -80,
+        ranking: rows([
+          { position: 1, name: 'Sofía', initials: 'SO', tone: 'sun', correctAnswers: 17, bag: 128 },
+          { position: 2, name: 'Martín', initials: 'MA', tone: 'violet', correctAnswers: 16, bag: 112 },
+          { position: 3, name: 'Lucía', initials: 'LU', tone: 'brand', correctAnswers: 13, bag: 91 },
+          { position: 4, name: 'Diego', initials: 'DI', tone: 'coral', correctAnswers: 12, bag: 86 },
+          { position: 5, name: 'Camila', initials: 'CA', tone: 'violet', correctAnswers: 4, bag: 40, status: { kind: 'inactive', daysMissed: 2 } },
+          { position: 6, name: 'Manuel', initials: 'VO', tone: 'sky', correctAnswers: 6, bag: 0, isMe: true, status: { kind: 'out' } },
+        ]),
+      };
+    case 'many':
+      return {
+        ...base,
+        playerCount: MANY_NAMES.length,
+        myPosition: 9,
+        myNet: -12,
+        ranking: rows(
+          MANY_NAMES.map((name, index) => ({
+            position: index + 1,
+            name,
+            initials: name === 'Manuel' ? 'VO' : name.slice(0, 2).toUpperCase(),
+            tone: name === 'Manuel' ? 'sky' : TONES[index % TONES.length],
+            correctAnswers: 18 - index,
+            bag: 130 - index * 9,
+            isMe: name === 'Manuel',
+            status: index === MANY_NAMES.length - 1 ? { kind: 'out' } : active,
+          })),
+        ),
+      };
+  }
+}
+
+type MockOptions = {
+  scenario?: MockMatchDetailScenario;
+  delayMs?: number;
+  fail?: boolean;
+  failFirstAttempts?: number;
+};
+
+export function createMockMatchDetailSource({
+  scenario = MOCK_SCENARIO,
+  delayMs = MOCK_DELAY_MS,
+  fail = MOCK_FAIL,
+  failFirstAttempts = MOCK_FAIL_FIRST_ATTEMPTS,
+}: MockOptions = {}): MatchDetailSource {
+  let attempts = 0;
+  // Built on the first request, so `closing` counts its 15 s from opening the detail.
+  let detail: MatchDetail | undefined;
+
+  return {
+    getMatchDetail: (matchId) =>
+      new Promise((resolve, reject) => {
+        attempts += 1;
+        const shouldFail = fail || attempts <= failFirstAttempts;
+        setTimeout(() => {
+          if (shouldFail) {
+            reject(new Error('Mock match detail source failure'));
+            return;
+          }
+          detail ??= buildScenario(scenario, Date.now());
+          // Mock "server" decision: a window past its close reports `closed`.
+          const closed = Date.parse(detail.closesAt) <= Date.now();
+          resolve({ ...detail, id: matchId, windowStatus: closed ? 'closed' : detail.windowStatus });
+        }, delayMs);
+      }),
+  };
+}
+
+export const mockMatchDetailSource = createMockMatchDetailSource();

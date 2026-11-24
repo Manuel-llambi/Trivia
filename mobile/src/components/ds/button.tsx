@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
@@ -14,6 +14,11 @@ type ButtonProps = {
   /** Waiting for the server: `surface-2`, no lip, same label (DS "Carga y error"). */
   disabled?: boolean;
   accessibilityLabel?: string;
+  /**
+   * Square icon button (DS "Botón de ícono cuadrado": cerrar, volver): `tap-min` square,
+   * only the icon is drawn and `label` becomes the accessible name. Not a new variant.
+   */
+  icon?: ReactNode;
 };
 
 type VariantStyle = {
@@ -36,7 +41,7 @@ const PRESS_DURATION_MS = 100;
  * DS Button: colored face over a hard 4px lip; it sinks onto the lip when pressed.
  * iOS draws the lip as a zero-radius shadow, Android as a sibling view behind the face.
  */
-export function Button({ label, variant = 'brand', onPress, disabled = false, accessibilityLabel }: ButtonProps) {
+export function Button({ label, variant = 'brand', onPress, disabled = false, accessibilityLabel, icon }: ButtonProps) {
   const { colors, lips, lipOffset, size, radius, border, space, fontFamily } = useTheme();
   const reducedMotion = useReducedMotion();
   const translateY = useRef(new Animated.Value(0)).current;
@@ -64,7 +69,7 @@ export function Button({ label, variant = 'brand', onPress, disabled = false, ac
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
-      style={{ paddingBottom: lipColor ? lipOffset : 0 }}>
+      style={[{ paddingBottom: lipColor ? lipOffset : 0 }, icon ? styles.iconButton : null]}>
       {({ pressed }) => {
         const showLip = lipColor !== undefined && !pressed;
         return (
@@ -82,7 +87,8 @@ export function Button({ label, variant = 'brand', onPress, disabled = false, ac
                 styles.face,
                 {
                   minHeight: size['tap-min'],
-                  paddingHorizontal: space['space-6'],
+                  paddingHorizontal: icon ? 0 : space['space-6'],
+                  width: icon ? size['tap-min'] : undefined,
                   borderRadius: radius['radius-md'],
                   backgroundColor: faceColor,
                   transform: [{ translateY }],
@@ -95,8 +101,10 @@ export function Button({ label, variant = 'brand', onPress, disabled = false, ac
                   ? { shadowColor: lipColor, shadowOffset: { width: 0, height: lipOffset }, shadowRadius: 0, shadowOpacity: 1 }
                   : null,
               ]}>
-              {/* DS: display 800 at 17px (bundle.css `.d-btn`). */}
-              <Text style={{ fontFamily: fontFamily.display, fontSize: 17, color: textColor }}>{label}</Text>
+              {icon ?? (
+                // DS: display 800 at 17px (bundle.css `.d-btn`).
+                <Text style={{ fontFamily: fontFamily.display, fontSize: 17, color: textColor }}>{label}</Text>
+              )}
             </Animated.View>
           </>
         );
@@ -106,6 +114,9 @@ export function Button({ label, variant = 'brand', onPress, disabled = false, ac
 }
 
 const styles = StyleSheet.create({
+  iconButton: {
+    alignSelf: 'flex-start',
+  },
   face: {
     alignItems: 'center',
     justifyContent: 'center',

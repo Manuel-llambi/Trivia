@@ -14,7 +14,7 @@ type PlayedMatchCardProps = {
   card: PlayedTodayCardData;
   /** Current time, from the countdown to the next opening (re-renders every second). */
   nowMs: number;
-  /** Whole card opens the Match detail (H4): destination pending. */
+  /** Whole card opens the Match detail (H4). */
   onPress?: () => void;
 };
 

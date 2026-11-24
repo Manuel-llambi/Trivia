@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -39,6 +40,7 @@ export default function Index() {
           tab={tab}
           onRetry={matchCards.retry}
           onWindowExpired={matchCards.refresh}
+          onOpenMatch={(id) => router.push({ pathname: '/match/[id]', params: { id } })}
         />
       </ScrollView>
     </View>

@@ -27,10 +27,12 @@ type MatchCardsSectionProps = {
    * the server decides the new state of each card.
    */
   onWindowExpired: () => void;
+  /** Opens the Match detail (H4): "Jugar", "Ver ranking" and the compact played card. */
+  onOpenMatch: (matchId: string) => void;
 };
 
 /** Home list of match cards for the selected tab, with the DS "Carga y error" states. */
-export function MatchCardsSection({ state, tab, onRetry, onWindowExpired }: MatchCardsSectionProps) {
+export function MatchCardsSection({ state, tab, onRetry, onWindowExpired, onOpenMatch }: MatchCardsSectionProps) {
   const { colors, space, typography } = useTheme();
 
   if (state.status === 'loading') return <MatchCardSkeleton />;
@@ -44,7 +46,7 @@ export function MatchCardsSection({ state, tab, onRetry, onWindowExpired }: Matc
   return (
     <View style={{ gap: space['space-6'] }}>
       {content.fullCards.map((card) => (
-        <CountdownMatchCard key={card.id} card={card} onWindowExpired={onWindowExpired} />
+        <CountdownMatchCard key={card.id} card={card} onWindowExpired={onWindowExpired} onOpen={onOpenMatch} />
       ))}
       {content.playedToday.length > 0 && (
         <View style={{ gap: space['space-3'] }}>
@@ -57,7 +59,7 @@ export function MatchCardsSection({ state, tab, onRetry, onWindowExpired }: Matc
           )}
           <View style={{ gap: space['space-4'] }}>
             {content.playedToday.map((card) => (
-              <CountdownPlayedMatchCard key={card.id} card={card} onSessionOpened={onWindowExpired} />
+              <CountdownPlayedMatchCard key={card.id} card={card} onSessionOpened={onWindowExpired} onOpen={onOpenMatch} />
             ))}
           </View>
         </View>
@@ -66,25 +68,36 @@ export function MatchCardsSection({ state, tab, onRetry, onWindowExpired }: Matc
   );
 }
 
-function CountdownMatchCard({ card, onWindowExpired }: { card: MatchCardData; onWindowExpired: () => void }) {
+function CountdownMatchCard({
+  card,
+  onWindowExpired,
+  onOpen,
+}: {
+  card: MatchCardData;
+  onWindowExpired: () => void;
+  onOpen: (matchId: string) => void;
+}) {
   // Only a playable card counts down; closed and out cards show their chip instead.
   const remainingMs = useCountdown(card.closesAt, card.status === 'playable' ? onWindowExpired : undefined);
-  // "Jugar" and "Ver ranking" have no destination until the Match detail (H4) exists.
-  return <MatchCard card={card} remainingMs={remainingMs} />;
+  // "Jugar" and "Ver ranking" both open the Match detail (H4), which decides its own button.
+  const open = () => onOpen(card.id);
+  return <MatchCard card={card} remainingMs={remainingMs} onPlay={open} onViewRanking={open} />;
 }
 
 function CountdownPlayedMatchCard({
   card,
   onSessionOpened,
+  onOpen,
 }: {
   card: PlayedTodayCardData;
   onSessionOpened: () => void;
+  onOpen: (matchId: string) => void;
 }) {
   // Ticks every second so "Abre en ..." stays current; at 0 the server says it is playable again.
   const remainingMs = useCountdown(card.nextSessionOpensAt, onSessionOpened);
   const nowMs = Date.parse(card.nextSessionOpensAt) - remainingMs;
-  // The whole card opens the Match detail (H4): destination pending.
-  return <PlayedMatchCard card={card} nowMs={nowMs} />;
+  // The whole card opens the Match detail (H4).
+  return <PlayedMatchCard card={card} nowMs={nowMs} onPress={() => onOpen(card.id)} />;
 }
 
 /** Skeleton with the card's shape: `surface-2` blocks, no spinner and no figures. */
