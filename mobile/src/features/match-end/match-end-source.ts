@@ -36,14 +36,29 @@ export type MatchEndTimings = {
   closeHoldMs: number;
   /** The single aura close pulse: ring grows 6% and back, soft vibration (600 ms). */
   pulseMs: number;
-  /** After the pulse, until the number jumps to the final aura (150 ms). */
+  /**
+   * After the pulse, until the number jumps to the final aura (150 ms). The number fades out in
+   * this time and back in during the same time after the jump (300 ms in all, H21).
+   */
   numberSwapMs: number;
   /** The ring empties before the rest is filled (500 ms). */
   emptyMs: number;
+  /** The center lights up in `brand-soft` (200 ms fade, H21). */
+  centerFadeInMs: number;
+  /** The lit center goes off while the ring drains (400 ms fade, H21). */
+  centerFadeOutMs: number;
+  /** Each segment retracts while the ring drains (200 ms, H21). */
+  drainSegmentMs: number;
+  /** Delay between segments while the ring drains, from the last one to the first (6 ms, H21). */
+  drainStaggerMs: number;
   /** After the count, until gained segments turn `brand` and the message shows (400 ms). */
   settleMs: number;
   /** After the message, until "Continuar" appears (500 ms). */
   dockDelayMs: number;
+  /** Fade of the prize and achievements blocks (400 ms, H20, provisional). */
+  extrasAppearMs: number;
+  /** From the settled result to the achievements block (300 ms, H20, provisional). */
+  extrasGapMs: number;
 };
 
 export type MatchEndOutcome =
@@ -51,6 +66,34 @@ export type MatchEndOutcome =
   | 'finished'
   /** Was expelled earlier (bag at 0): nothing comes back, the entry fee is lost (PO 25/11/2026). */
   | 'expelled';
+
+/** Why the match was resolved. */
+export type MatchEndReason =
+  /** It reached the end of day 5 with at least 2 players standing: the prize applies. */
+  | 'completed'
+  /** Only one player (or none) was left standing: no prize. */
+  | 'last-standing';
+
+/** The prize of the 1st place (H20), already split among tied winners and rounded down. */
+export type MatchEndPrize = {
+  /** Pulsos this player gets (e.g. 150, or 37 with 4 tied). */
+  amount: number;
+  /** How many winners share it; 1 when it is not split. */
+  splitAmong: number;
+};
+
+/**
+ * Non-monetary achievements (H20), computed by the server. Each one is null when there is
+ * nothing to show (its row is left out). Definitions provisional, pending PO.
+ */
+export type MatchEndAchievements = {
+  /** The day with the highest net of the match ("Mejor día"), shown even when 0 or negative. */
+  bestDay: { day: number; net: number } | null;
+  /** The largest amount put on a single question or card ("Tu mayor riesgo"). */
+  biggestRisk: { amount: number } | null;
+  /** Correct answers of the whole match ("Aciertos"). */
+  correctAnswers: { correct: number; total: number } | null;
+};
 
 export type MatchEnd = {
   matchId: string;
@@ -61,11 +104,24 @@ export type MatchEnd = {
   playerCount: number;
   /** The position is shared with other players. */
   sharedPosition: boolean;
-  /** Net of the match from the Pulsos ledger (after minus before). */
+  /** Net of the match from the Pulsos ledger, WITHOUT the prize (PO 25/11/2026). */
   net: number;
+  endReason: MatchEndReason;
+  /** Names of the 1st place (several when tied); "Vos" never appears here. */
+  winners: string[];
+  /** This player is among the winners. */
+  isWinner: boolean;
+  /** Null when there is no prize (not 1st, or the match ended with one player standing). */
+  prize: MatchEndPrize | null;
+  /**
+   * The prize is already in the `after` balance (N7): the ring goes through it after the net.
+   * When false, the prize block shows and the ring does not move for it.
+   */
+  prizeIncludedInBalance: boolean;
+  achievements: MatchEndAchievements;
   /** Free balance before paying the entry fee: the starting point marker. */
   before: AuraBalance;
-  /** Free balance once the final bag came back (final). */
+  /** Free balance once the final bag (and the prize, if included) came back (final). */
   after: AuraBalance;
   /** Pulsos per aura, from the rules config. */
   pulsosPerAura: number;

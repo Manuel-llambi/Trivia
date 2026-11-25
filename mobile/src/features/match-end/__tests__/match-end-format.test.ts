@@ -1,7 +1,10 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  formatAchievementRows,
   formatMatchEndAnnouncement,
+  formatPrize,
+  formatWinners,
   formatMatchEndPosition,
   formatProgressLines,
   formatResultBlock,
@@ -93,5 +96,109 @@ describe('accessibility', () => {
     expect(formatMatchEndAnnouncement(0, { aura: 1, progress: 16 }, 25)).toBe(
       'Sin cambios en tus pulsos. Ahora tenés 1 aura y 16 de 25 pulsos.',
     );
+  });
+});
+
+describe('winner (H20)', () => {
+  it('names the winner only when it was not this player', () => {
+    expect(formatWinners(['Sofía'], false)).toBe('Ganó Sofía');
+    expect(formatWinners([], true)).toBeNull();
+    expect(formatWinners(['Sofía'], true)).toBeNull();
+  });
+
+  it('joins several winners', () => {
+    expect(formatWinners(['Sofía', 'Martín'], false)).toBe('Ganaron Sofía y Martín');
+    expect(formatWinners(['Sofía', 'Martín', 'Lucía'], false)).toBe('Ganaron Sofía, Martín y Lucía');
+  });
+});
+
+describe('prize (H20)', () => {
+  it('shows the whole prize', () => {
+    expect(formatPrize({ amount: 150, splitAmong: 1 })).toEqual({
+      amount: '+150 pulsos',
+      split: null,
+      accessibilityLabel: 'Premio: más 150 pulsos',
+    });
+  });
+
+  it('shows the split prize like the PO format', () => {
+    expect(formatPrize({ amount: 37, splitAmong: 4 })).toEqual({
+      amount: '+37 pulsos',
+      split: '· Premio dividido entre 4',
+      accessibilityLabel: 'Premio dividido entre 4: más 37 pulsos',
+    });
+  });
+
+  it('adds the prize to the single announcement', () => {
+    const after = { aura: 7, progress: 22 };
+    expect(formatMatchEndAnnouncement(6, after, 25, { amount: 150, splitAmong: 1 })).toBe(
+      'Ganaste 6 pulsos y un premio de 150 pulsos. Ahora tenés 7 auras y 22 de 25 pulsos.',
+    );
+    expect(formatMatchEndAnnouncement(-3, after, 25, { amount: 150, splitAmong: 1 })).toBe(
+      'Perdiste 3 pulsos y ganaste un premio de 150 pulsos. Ahora tenés 7 auras y 22 de 25 pulsos.',
+    );
+    expect(formatMatchEndAnnouncement(0, after, 25, { amount: 37, splitAmong: 4 })).toBe(
+      'Ganaste un premio dividido de 37 pulsos. Ahora tenés 7 auras y 22 de 25 pulsos.',
+    );
+  });
+});
+
+describe('achievements (H20)', () => {
+  const ALL = {
+    bestDay: { day: 3, net: 22 },
+    biggestRisk: { amount: 15 },
+    correctAnswers: { correct: 24, total: 35 },
+  };
+
+  it('lists the three achievements with their spoken labels', () => {
+    expect(formatAchievementRows(ALL)).toEqual([
+      {
+        key: 'best-day',
+        label: 'Mejor día',
+        note: 'Día 3',
+        value: '+22 pulsos',
+        tone: 'gain',
+        accessibilityLabel: 'Mejor día, día 3, más 22 pulsos',
+      },
+      {
+        key: 'biggest-risk',
+        label: 'Tu mayor riesgo',
+        note: null,
+        value: '15 pulsos',
+        tone: 'plain',
+        accessibilityLabel: 'Tu mayor riesgo, 15 pulsos',
+      },
+      {
+        key: 'correct-answers',
+        label: 'Aciertos',
+        note: null,
+        value: '24 de 35',
+        tone: 'plain',
+        accessibilityLabel: 'Aciertos, 24 de 35',
+      },
+    ]);
+  });
+
+  it('shows a best day of 0 neutral and a negative one signed', () => {
+    const none = { biggestRisk: null, correctAnswers: null };
+    expect(formatAchievementRows({ ...none, bestDay: { day: 2, net: 0 } })[0]).toMatchObject({
+      value: '0 pulsos',
+      tone: 'neutral',
+    });
+    expect(formatAchievementRows({ ...none, bestDay: { day: 1, net: -3 } })[0]).toMatchObject({
+      value: '-3 pulsos',
+      tone: 'loss',
+    });
+  });
+
+  it('uses the singular and leaves missing achievements out', () => {
+    const rows = formatAchievementRows({ bestDay: null, biggestRisk: { amount: 1 }, correctAnswers: null });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].value).toBe('1 pulso');
+    expect(formatAchievementRows({ bestDay: null, biggestRisk: null, correctAnswers: null })).toEqual([]);
+  });
+
+  it('never names the stake as a bet or coins', () => {
+    expect(JSON.stringify(formatAchievementRows(ALL))).not.toMatch(/apuest|monedas/i);
   });
 });

@@ -15,10 +15,15 @@ type MatchEndHeroProps = {
   title: string;
   /** "Quedaste 2º de 4 jugadores", already formatted. */
   subtitle: string;
+  /** "Ganó Sofía" when this player did not win (H20, provisional); none otherwise. */
+  winner?: string | null;
 };
 
-/** `forest` chip "Partida terminada", the match title and the final position (`Gana.png`). */
-export function MatchEndHero({ title, subtitle }: MatchEndHeroProps) {
+/**
+ * `forest` chip "Partida terminada", the match title and the final position (`Gana.png`); below,
+ * who won when it was not this player (H20, provisional, same style as the subtitle).
+ */
+export function MatchEndHero({ title, subtitle, winner }: MatchEndHeroProps) {
   const { colors, space, typography } = useTheme();
   return (
     <View style={[styles.hero, { gap: space['space-1'] }]}>
@@ -31,6 +36,11 @@ export function MatchEndHero({ title, subtitle }: MatchEndHeroProps) {
       <Text style={[styles.subtitle, { fontFamily: typography.body.fontFamily, color: colors['text-muted'] }]}>
         {subtitle}
       </Text>
+      {winner ? (
+        <Text style={[styles.subtitle, { fontFamily: typography.body.fontFamily, color: colors['text-muted'] }]}>
+          {winner}
+        </Text>
+      ) : null}
     </View>
   );
 }

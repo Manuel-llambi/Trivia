@@ -1,28 +1,34 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, BackHandler, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuraClose } from '@/components/ds/aura-close';
-import { AuraRing } from '@/components/ds/aura-ring';
+import { AuraRing, type AuraRingMotion } from '@/components/ds/aura-ring';
 import { Button } from '@/components/ds/button';
 import { MatchDetailError } from '@/components/match-detail/match-detail-body';
+import { FadeIn } from '@/components/match-end/fade-in';
+import { MatchEndAchievements } from '@/components/match-end/match-end-achievements';
 import { MatchEndHero } from '@/components/match-end/match-end-hero';
+import { MatchEndPrizeBlock } from '@/components/match-end/match-end-prize-block';
 import { MatchEndProgress } from '@/components/match-end/match-end-progress';
 import { MatchEndResultBlock } from '@/components/match-end/match-end-result-block';
 import { MATCH_END_RING_SIZE, MatchEndSkeleton } from '@/components/match-end/match-end-skeleton';
 import {
   AURA_CAPTION,
+  formatAchievementRows,
   formatMatchEndAnnouncement,
   formatMatchEndPosition,
+  formatPrize,
   formatProgressLines,
   formatResultBlock,
   formatResultBlockLabel,
   formatRingLabel,
+  formatWinners,
   MATCH_END_CONTINUE,
 } from '@/features/match-end/match-end-format';
-import type { MatchEnd } from '@/features/match-end/match-end-source';
+import type { MatchEnd, MatchEndTimings } from '@/features/match-end/match-end-source';
 import type { MatchEndView } from '@/features/match-end/match-end-timeline';
 import { mockMatchEndSource } from '@/features/match-end/mock-match-end-source';
 import { useMatchEnd } from '@/features/match-end/use-match-end';
@@ -42,7 +48,8 @@ const source = mockMatchEndSource;
  * forest header. The ring animates from the starting point to the final balance; the only exit
  * is "Continuar", shown at the end, which opens the next pending end or goes home.
  *
- * Room for H20: prize and achievements go in `extras`, between the result block and the dock.
+ * H20: who won (when it was not this player), the prize block and "Tus logros" go between the
+ * result block and the dock, in a scrolling column; they fade in, with no celebration of their own.
  */
 export default function MatchEndScreen() {
   const { matchId } = useLocalSearchParams<{ matchId: string }>();
@@ -96,7 +103,9 @@ type MatchEndContentProps = {
 
 function MatchEndContent({ end, view, reducedMotion, leaving, onContinue }: MatchEndContentProps) {
   const { space } = useTheme();
-  const announcement = formatMatchEndAnnouncement(end.net, end.after, end.pulsosPerAura);
+  const announcement = formatMatchEndAnnouncement(end.net, end.after, end.pulsosPerAura, end.prize);
+  const achievements = formatAchievementRows(end.achievements);
+  const extrasMs = end.timings.extrasAppearMs;
 
   // The single announcement of the screen, once the sequence settles (N6). iOS announces;
   // Android reads the live region below.
@@ -108,14 +117,15 @@ function MatchEndContent({ end, view, reducedMotion, leaving, onContinue }: Matc
     <Frame
       dock={
         view.dock ? (
-          <Dock reducedMotion={reducedMotion}>
+          <FadeIn durationMs={DOCK_FADE_MS} reducedMotion={reducedMotion}>
             <Button label={MATCH_END_CONTINUE} variant="brand" busy={leaving} onPress={onContinue} />
-          </Dock>
+          </FadeIn>
         ) : null
       }>
       <MatchEndHero
         title={end.title}
         subtitle={formatMatchEndPosition(end.position, end.playerCount, end.sharedPosition)}
+        winner={formatWinners(end.winners, end.isWinner)}
       />
       <View
         style={[styles.ring, { marginTop: space['space-2'] }]}
@@ -133,6 +143,7 @@ function MatchEndContent({ end, view, reducedMotion, leaving, onContinue }: Matc
             startMarker={end.before.progress}
             gainFrom={view.gainFrom}
             centerLit={view.centerLit}
+            motion={reducedMotion ? undefined : auraRingMotion(view, end.timings)}
           />
         </AuraClose>
       </View>
@@ -143,7 +154,17 @@ function MatchEndContent({ end, view, reducedMotion, leaving, onContinue }: Matc
         appearMs={reducedMotion ? 0 : end.timings.blockAppearMs}
         accessibilityLabel={formatResultBlockLabel(end.net)}
       />
-      {/* H20 (prize and achievements) goes here, after the result and before "Continuar". */}
+      {/* H20: the prize in its own block, never inside the net (N7, PO 25/11/2026). */}
+      {end.prize && view.prizeVisible ? (
+        <FadeIn durationMs={extrasMs} reducedMotion={reducedMotion}>
+          <MatchEndPrizeBlock prize={formatPrize(end.prize)} />
+        </FadeIn>
+      ) : null}
+      {view.achievementsVisible && achievements.length > 0 ? (
+        <FadeIn durationMs={extrasMs} reducedMotion={reducedMotion}>
+          <MatchEndAchievements rows={achievements} />
+        </FadeIn>
+      ) : null}
       {view.settled && Platform.OS === 'android' ? (
         <Text accessibilityLiveRegion="polite" style={styles.srOnly}>
           {announcement}
@@ -153,18 +174,17 @@ function MatchEndContent({ end, view, reducedMotion, leaving, onContinue }: Matc
   );
 }
 
-/** "Continuar" fades in once the sequence ends; it is never shown disabled while it runs. */
-function Dock({ reducedMotion, children }: { reducedMotion: boolean; children: ReactNode }) {
-  const [opacity] = useState(() => new Animated.Value(reducedMotion ? 1 : 0));
-  useEffect(() => {
-    if (reducedMotion) {
-      opacity.setValue(1);
-      return;
-    }
-    Animated.timing(opacity, { toValue: 1, duration: DOCK_FADE_MS, useNativeDriver: true }).start();
-  }, [opacity, reducedMotion]);
-  return <Animated.View style={{ opacity }}>{children}</Animated.View>;
-}
+/** Transitions of the aura close (H21) for the current frame; durations from the server config. */
+const auraRingMotion = (view: MatchEndView, timings: MatchEndTimings): AuraRingMotion => ({
+  fillMs: view.fillMs,
+  centerFadeInMs: timings.centerFadeInMs,
+  centerFadeOutMs: timings.centerFadeOutMs,
+  numberFading: view.numberFading,
+  numberFadeMs: timings.numberSwapMs,
+  draining: view.draining,
+  drainSegmentMs: timings.drainSegmentMs,
+  drainStaggerMs: timings.drainStaggerMs,
+});
 
 /** Full screen on `bg`: scrolling column (room for H20) and the dock anchored at the foot. */
 function Frame({ children, dock }: { children: ReactNode; dock?: ReactNode }) {

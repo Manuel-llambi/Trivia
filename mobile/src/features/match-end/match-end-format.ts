@@ -1,5 +1,7 @@
+import type { MatchEndAchievements, MatchEndPrize } from './match-end-source';
+
 /**
- * Copy of the end-of-match screen (H19). Pure formatting of server values: no Pulsos math.
+ * Copy of the end-of-match screen (H19, H20). Pure formatting of server values: no Pulsos math.
  * Texts from `Fin de partida/Gana.png`, `animacion_fin_partida.html` and the H19 map.
  */
 
@@ -80,10 +82,120 @@ export function formatResultBlockLabel(net: number): string {
   return `${net > 0 ? 'Ganaste' : 'Perdiste'} ${pulsos(Math.abs(net))}`;
 }
 
+/** The prize as the announcement says it (H20, provisional wording, pending PO). */
+const prizeWords = (prize: MatchEndPrize) =>
+  `un premio${prize.splitAmong > 1 ? ' dividido' : ''} de ${pulsos(prize.amount)}`;
+
 /**
  * The single announcement of the screen, at the end of the sequence (N6; H21 adds none):
- * "Ganaste 6 pulsos. Ahora tenés 1 aura y 22 de 25 pulsos."
+ * "Ganaste 6 pulsos. Ahora tenés 1 aura y 22 de 25 pulsos." With a prize (H20, provisional):
+ * "Ganaste 6 pulsos y un premio de 150 pulsos. Ahora tenés 7 auras y 22 de 25 pulsos."
  */
-export function formatMatchEndAnnouncement(net: number, after: { aura: number; progress: number }, pulsosPerAura: number): string {
-  return `${formatResultBlockLabel(net)}. Ahora tenés ${auras(after.aura)} y ${after.progress} de ${pulsosPerAura} pulsos.`;
+export function formatMatchEndAnnouncement(
+  net: number,
+  after: { aura: number; progress: number },
+  pulsosPerAura: number,
+  prize: MatchEndPrize | null = null,
+): string {
+  let result = formatResultBlockLabel(net);
+  if (prize) {
+    if (net > 0) result = `${result} y ${prizeWords(prize)}`;
+    else if (net < 0) result = `${result} y ganaste ${prizeWords(prize)}`;
+    else result = `Ganaste ${prizeWords(prize)}`;
+  }
+  return `${result}. Ahora tenés ${auras(after.aura)} y ${after.progress} de ${pulsosPerAura} pulsos.`;
+}
+
+/**
+ * Who won, only when it was not this player (H20, provisional, pending PO): "Ganó Sofía",
+ * "Ganaron Sofía y Martín", "Ganaron Sofía, Martín y Lucía". Null when this player won (the
+ * subtitle already says "Quedaste 1º") or the server sent no names.
+ */
+export function formatWinners(winners: string[], isWinner: boolean): string | null {
+  if (isWinner || winners.length === 0) return null;
+  if (winners.length === 1) return `Ganó ${winners[0]}`;
+  const names = `${winners.slice(0, -1).join(', ')} y ${winners[winners.length - 1]}`;
+  return `Ganaron ${names}`;
+}
+
+export const PRIZE_CHIP = 'Premio';
+
+export type PrizeBlock = {
+  /** "+150 pulsos", in `brand-text`. */
+  amount: string;
+  /** "· Premio dividido entre 4" with a tie; null otherwise. */
+  split: string | null;
+  accessibilityLabel: string;
+};
+
+/** The prize block (format decided by the PO, 23/11/2026; values from the server). */
+export function formatPrize(prize: MatchEndPrize): PrizeBlock {
+  const amount = `+${pulsos(prize.amount)}`;
+  const divided = prize.splitAmong > 1 ? `Premio dividido entre ${prize.splitAmong}` : null;
+  return {
+    amount,
+    split: divided ? `· ${divided}` : null,
+    accessibilityLabel: `${divided ?? 'Premio'}: más ${pulsos(prize.amount)}`,
+  };
+}
+
+export const ACHIEVEMENTS_TITLE = 'Tus logros';
+
+export type AchievementRow = {
+  key: 'best-day' | 'biggest-risk' | 'correct-answers';
+  label: string;
+  /** Second line under the label ("Día 3"). */
+  note: string | null;
+  value: string;
+  tone: ResultTone | 'plain';
+  accessibilityLabel: string;
+};
+
+const signedPulsos = (n: number): { text: string; tone: ResultTone; spoken: string } => {
+  if (n > 0) return { text: `+${pulsos(n)}`, tone: 'gain', spoken: `más ${pulsos(n)}` };
+  if (n < 0) return { text: `-${pulsos(Math.abs(n))}`, tone: 'loss', spoken: `menos ${pulsos(Math.abs(n))}` };
+  return { text: pulsos(0), tone: 'neutral', spoken: pulsos(0) };
+};
+
+/**
+ * Rows of "Tus logros" (H20, provisional texts and definitions, pending PO): "Mejor día" (the
+ * day with the highest net, signed; 0 neutral, never red), "Tu mayor riesgo" (never "apuesta")
+ * and "Aciertos". A missing achievement leaves its row out.
+ */
+export function formatAchievementRows(achievements: MatchEndAchievements): AchievementRow[] {
+  const rows: AchievementRow[] = [];
+  const { bestDay, biggestRisk, correctAnswers } = achievements;
+  if (bestDay) {
+    const value = signedPulsos(bestDay.net);
+    rows.push({
+      key: 'best-day',
+      label: 'Mejor día',
+      note: `Día ${bestDay.day}`,
+      value: value.text,
+      tone: value.tone,
+      accessibilityLabel: `Mejor día, día ${bestDay.day}, ${value.spoken}`,
+    });
+  }
+  if (biggestRisk) {
+    rows.push({
+      key: 'biggest-risk',
+      label: 'Tu mayor riesgo',
+      note: null,
+      value: pulsos(biggestRisk.amount),
+      tone: 'plain',
+      accessibilityLabel: `Tu mayor riesgo, ${pulsos(biggestRisk.amount)}`,
+    });
+  }
+  if (correctAnswers) {
+    const text = `${correctAnswers.correct} de ${correctAnswers.total}`;
+    rows.push({
+      key: 'correct-answers',
+      label: 'Aciertos',
+      note: null,
+      value: text,
+      tone: 'plain',
+      accessibilityLabel: `Aciertos, ${text}`,
+    });
+  }
+  return rows;
 }
