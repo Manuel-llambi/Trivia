@@ -13,6 +13,10 @@ import type { HomeMatch, MatchCardData, MatchCardsSource, PlayedTodayCardData } 
  *   `out-unseen` or `expelled-after-session`) turns that match's card into "Fuera de la
  *   partida" (0, "sin pulsos", "Quedaste Nº", "Ver ranking"); the home reloads when it comes
  *   back into view.
+ *   H22: missed (like `reference`, but today's window of "Trivia de los viernes" already closed
+ *   without playing: chip "Cerrada", bag and net untouched, the notice "Esta sesión cerró sin
+ *   jugarse. No se movieron pulsos." and `neutral` "Ver ranking"; only in "Todas"). `closing`
+ *   and `mixed` show the same notice once their card is closed.
  * - MOCK_DELAY_MS: how long the loading skeleton stays on screen.
  * - MOCK_FAIL: true to show the error block (tap "Reintentar").
  * - MOCK_FAIL_FIRST_ATTEMPTS: fail only the first N calls, so retry succeeds afterwards.
@@ -28,7 +32,8 @@ export type MockScenario =
   | 'reference'
   | 'played-only'
   | 'opens-soon'
-  | 'mixed';
+  | 'mixed'
+  | 'missed';
 
 export const MOCK_SCENARIO: MockScenario = 'reference';
 export const MOCK_DELAY_MS = 800;
@@ -140,6 +145,8 @@ function buildScenario(scenario: MockScenario, createdAt: number): HomeMatch[] {
   switch (scenario) {
     case 'reference':
       return [winning(later), laburoPlayed(midnight), penaPlayed(midnight)];
+    case 'missed':
+      return [{ ...winning(createdAt - HOUR_MS), status: 'closed' }, laburoPlayed(midnight), penaPlayed(midnight)];
     case 'played-only':
       return [laburoPlayed(midnight), penaPlayed(createdAt + 3 * HOUR_MS + 20 * 60 * 1000)];
     case 'opens-soon':

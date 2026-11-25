@@ -8,6 +8,8 @@ import {
   formatOrdinal,
   formatPlayerCount,
   formatStanding,
+  MISSED_SESSION_MESSAGE,
+  showsMissedSessionNotice,
 } from '../match-card-format';
 
 describe('formatCountdown', () => {
@@ -121,5 +123,23 @@ describe('buildResultA11yLabel', () => {
     expect(buildResultA11yLabel(1, 1, { kind: 'ranked', position: 1 }, 'playable')).toBe(
       'Tu bolsa: 1 pulso, ganaste 1 pulso, vas 1º',
     );
+  });
+});
+
+describe('missed session notice (H22)', () => {
+  it('uses the copy resolved by the PO (N5)', () => {
+    expect(MISSED_SESSION_MESSAGE).toBe('Esta sesión cerró sin jugarse. No se movieron pulsos.');
+  });
+
+  it('shows only on a card the server reports closed', () => {
+    expect(showsMissedSessionNotice('closed')).toBe(true);
+    expect(showsMissedSessionNotice('playable')).toBe(false);
+    // "Fuera de la partida" takes priority over "Cerrada" (N4).
+    expect(showsMissedSessionNotice('out')).toBe(false);
+  });
+
+  it('keeps an untouched match net neutral, never red', () => {
+    expect(formatNet(0, 'closed')).toEqual({ text: 'sin cambios', tone: 'muted' });
+    expect(formatNet(12, 'closed')).toEqual({ text: '+12 pulsos ganados', tone: 'gain' });
   });
 });

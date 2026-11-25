@@ -13,6 +13,7 @@ import {
   RankingList,
   RankingSkeleton,
 } from '@/components/match-detail/match-detail-body';
+import { MissedSessionNotice } from '@/components/home/missed-session-notice';
 import { MatchDetailHeader } from '@/components/match-detail/match-detail-header';
 import { MatchHistoryList, MatchHistorySkeleton } from '@/components/match-detail/match-history';
 import { MyStandingCard } from '@/components/match-detail/my-standing-card';
@@ -25,6 +26,7 @@ import {
   getBottomAction,
   getPlayTarget,
   showClosedChip,
+  showMissedSessionNotice,
 } from '@/features/match-detail/match-detail-format';
 import type { MatchDetail } from '@/features/match-detail/match-detail-source';
 import {
@@ -226,11 +228,15 @@ function ReadyMatchDetail({
       scrollRef={scrollRef}
       footer={footer}
       before={
-        <MyStandingCard
-          position={detail.myPosition}
-          net={detail.myNet}
-          closed={showClosedChip(detail.windowStatus, detail.myStatus)}
-        />
+        <>
+          <MyStandingCard
+            position={detail.myPosition}
+            net={detail.myNet}
+            closed={showClosedChip(detail.windowStatus, detail.myStatus)}
+          />
+          {/* H22 (provisional place): right under "Tu puesto", whose net the lost day did not touch. */}
+          {showMissedSessionNotice(detail.windowStatus, detail.myStatus) && <MissedSessionNotice />}
+        </>
       }>
       {tab === 'ranking' ? <RankingList ranking={detail.ranking} /> : history}
     </Screen>

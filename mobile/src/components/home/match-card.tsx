@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { AvatarStack } from '@/components/ds/avatar-stack';
 import { Button } from '@/components/ds/button';
 import { Chip } from '@/components/ds/chip';
+import { MissedSessionNotice } from '@/components/home/missed-session-notice';
 import {
   buildResultA11yLabel,
   formatCountdown,
@@ -10,6 +11,7 @@ import {
   formatNet,
   formatPlayerCount,
   formatStanding,
+  showsMissedSessionNotice,
   type NetTone,
 } from '@/features/home/match-card-format';
 import type { MatchCardData } from '@/features/home/match-cards-source';
@@ -107,6 +109,9 @@ export function MatchCard({ card, remainingMs, onPlay, onViewRanking }: MatchCar
           </Text>
         </View>
       </View>
+
+      {/* H22: the window closed without playing; the bag above is the untouched match bag. */}
+      {showsMissedSessionNotice(card.status) && <MissedSessionNotice />}
 
       {card.status === 'playable' ? (
         <Button label="Jugar" variant="brand" onPress={onPlay} />

@@ -10,12 +10,15 @@ import type { HistoryDay, MatchHistory, MatchHistorySource } from './match-histo
  *   first-day (day 1 already played, "ganar la sesión" still pending),
  *   unplayed (a missed day in the middle: "Día 2 · No jugaste"),
  *   out (expelled on day 3: the list starts with "Día 3 · Te quedaste sin pulsos"),
- *   mixed-nets (positive, negative, zero and singular nets, plus 0 and 1 correct answers).
+ *   mixed-nets (positive, negative, zero and singular nets, plus 0 and 1 correct answers),
+ *   missed-today (H22: day 3 closed without playing, "Día 3 · No jugaste" first; pairs with
+ *   the Match detail `closed`/`closing` scenarios),
+ *   missed-several (H22: days 3 and 2 missed; pairs with the Match detail `missed-several`).
  * - MOCK_HISTORY_DELAY_MS: how long the loading skeleton stays on screen.
  * - MOCK_HISTORY_FAIL: true to show the error block (tap "Reintentar").
  * - MOCK_HISTORY_FAIL_FIRST_ATTEMPTS: fail only the first N calls, so retry succeeds afterwards.
  */
-export type MockMatchHistoryScenario = 'reference' | 'empty' | 'first-day' | 'unplayed' | 'out' | 'mixed-nets';
+export type MockMatchHistoryScenario = 'reference' | 'empty' | 'first-day' | 'unplayed' | 'out' | 'mixed-nets' | 'missed-today' | 'missed-several';
 
 export const MOCK_HISTORY_SCENARIO: MockMatchHistoryScenario = 'reference';
 export const MOCK_HISTORY_DELAY_MS = 800;
@@ -39,6 +42,9 @@ const SCENARIOS: Record<MockMatchHistoryScenario, HistoryDay[]> = {
   'first-day': [played(1, 'Ciencia', 4, 6, true)],
   unplayed: [played(3, 'Cine', 6, 14), { kind: 'not-played', day: 2 }, played(1, 'Geografía', 5, 10)],
   out: [{ kind: 'out', day: 3 }, played(2, 'Historia', 2, -30), played(1, 'Geografía', 1, -40)],
+  // Same match as `reference` once day 3 closed without playing: the net stays +24.
+  'missed-today': [{ kind: 'not-played', day: 3 }, played(2, 'Historia', 5, 12), played(1, 'Geografía', 6, 12)],
+  'missed-several': [{ kind: 'not-played', day: 3 }, { kind: 'not-played', day: 2 }, played(1, 'Geografía', 3, 0)],
   'mixed-nets': [
     played(4, 'Deportes', 7, 1),
     played(3, 'Música', 1, -1),

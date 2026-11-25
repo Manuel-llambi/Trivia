@@ -54,6 +54,20 @@ export function formatStanding(standing: MatchStanding, status: MatchCardStatus)
   return status === 'out' ? `Quedaste ${ordinal}` : `Vas ${ordinal}`;
 }
 
+/**
+ * Notice for a session window that closed without the player playing it (H22, N5).
+ * Same voice as R6: no blame, no red, says the bag was not touched.
+ */
+export const MISSED_SESSION_MESSAGE = 'Esta sesión cerró sin jugarse. No se movieron pulsos.';
+
+/**
+ * A full card reported `closed` by the server is a session the player did not play: a played
+ * one comes as the compact "Jugada hoy" card (H3) and an expelled one as `out` (N4 priority).
+ */
+export function showsMissedSessionNotice(status: MatchCardStatus): boolean {
+  return status === 'closed';
+}
+
 export function formatPlayerCount(count: number): string {
   return count === 1 ? '1 jugador' : `${count} jugadores`;
 }

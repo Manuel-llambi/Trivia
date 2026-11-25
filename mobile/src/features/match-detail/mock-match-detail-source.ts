@@ -22,6 +22,14 @@ import type { MatchDetail, MatchDetailSource, RankingEntry } from './match-detai
  *   finished, the server resolves "ganar la sesión" and my bag reaches 0, so after the Day
  *   summary "Ver partida" lands here with the sheet on top. Pair it with
  *   `MOCK_SUMMARY_SCENARIO = 'lost'` to read a matching summary).
+ *   missed-several (H22: day 3 closed without playing, after also missing day 2: my row reads
+ *   "No jugó 2 días" and "Tu puesto" "sin cambios"; pair it with
+ *   `MOCK_HISTORY_SCENARIO = 'missed-several'`).
+ *   H22 in every scenario: once the window is closed and today's session was never started,
+ *   the mock server records the lost day: my row turns dimmed with "No jugó N días" (one more
+ *   than the days it already had) and the notice "Esta sesión cerró sin jugarse. No se movieron
+ *   pulsos." shows under "Tu puesto". `closed` shows it at once (pair it with
+ *   `MOCK_HISTORY_SCENARIO = 'missed-today'`), `closing` after 15 s with the screen open.
  *   In every scenario where it is my turn, a session started from the topic screen is
  *   reported as open (`in-session`) until its last question, and then as played today.
  *   An expulsion recorded by the question mock (`bust`, `answered-bust`) reports me out in
@@ -43,7 +51,8 @@ export type MockMatchDetailScenario =
   | 'many'
   | 'in-session'
   | 'out-unseen'
-  | 'expelled-after-session';
+  | 'expelled-after-session'
+  | 'missed-several';
 
 export const MOCK_SCENARIO: MockMatchDetailScenario = 'reference';
 export const MOCK_DELAY_MS = 800;
@@ -159,6 +168,21 @@ function buildScenario(scenario: MockMatchDetailScenario, createdAt: number): Ma
       return reference(createdAt + CLOSING_SOON_MS);
     case 'closed':
       return reference(createdAt - HOUR_MS);
+    case 'missed-several':
+      return {
+        ...reference(createdAt - HOUR_MS),
+        myPosition: 5,
+        myNet: 0,
+        ranking: rows([
+          { position: 1, name: 'Sofía', initials: 'SO', tone: 'sun', correctAnswers: 17, bag: 128 },
+          { position: 2, name: 'Martín', initials: 'MA', tone: 'violet', correctAnswers: 16, bag: 112 },
+          { position: 3, name: 'Lucía', initials: 'LU', tone: 'brand', correctAnswers: 13, bag: 91 },
+          { position: 4, name: 'Diego', initials: 'DI', tone: 'coral', correctAnswers: 12, bag: 86 },
+          // Missed day 2 already; today's close adds day 3 (see `withMissedDay`).
+          { position: 5, name: 'Manuel', initials: 'VO', tone: 'sky', correctAnswers: 3, bag: 50, isMe: true, status: { kind: 'inactive', daysMissed: 1 } },
+          { position: 6, name: 'Camila', initials: 'CA', tone: 'violet', correctAnswers: 4, bag: 40, status: { kind: 'inactive', daysMissed: 2 } },
+        ]),
+      };
     case 'played':
       return { ...base, myStatus: 'played-today' };
     case 'in-session':
@@ -215,6 +239,23 @@ function todaysSession(matchId: string, detail: MatchDetail): Pick<MatchDetail, 
   if (session?.status === 'open') return { myStatus: 'in-session', openSessionId: session.sessionId };
   if (session?.status === 'complete') return { myStatus: 'played-today', openSessionId: null };
   return { myStatus: 'to-play', openSessionId: null };
+}
+
+/**
+ * H22: the mock server records today's lost day once the window closed and the session was
+ * never started: my row turns `inactive` with one more missed day. Bag, net and position stay
+ * as they were (a lost day moves no Pulsos). Any other state is returned as is.
+ */
+export function withMissedDay(detail: MatchDetail): MatchDetail {
+  if (detail.windowStatus !== 'closed' || detail.myStatus !== 'to-play') return detail;
+  return {
+    ...detail,
+    ranking: detail.ranking.map((row) => {
+      if (!row.isMe) return row;
+      const missedBefore = row.status.kind === 'inactive' ? row.status.daysMissed : 0;
+      return { ...row, status: { kind: 'inactive', daysMissed: missedBefore + 1 } };
+    }),
+  };
 }
 
 /**
@@ -282,8 +323,8 @@ export function createMockMatchDetailSource({
             id: matchId,
             windowStatus: closed ? 'closed' : detail.windowStatus,
           };
-          // Out of the match (H18) takes priority over any session state.
-          resolve(expulsion ? asExpelled(current, expulsion.finalPosition) : current);
+          // Out of the match (H18) takes priority over any session state and over a lost day.
+          resolve(expulsion ? asExpelled(current, expulsion.finalPosition) : withMissedDay(current));
         }, delayMs);
       }),
   };
