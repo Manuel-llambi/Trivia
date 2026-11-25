@@ -1,3 +1,5 @@
+import { parseMockSessionId } from './mock-session-id';
+
 /**
  * In-memory stand-in for the server's record of today's sessions, shared by the mock adapters
  * until the Supabase backend exists (H16). The real server knows which session of a match is
@@ -46,12 +48,11 @@ export function sessionStatusFor(matchId: string): MockSessionStatus | null {
 
 /**
  * The match of `sessionId` (H18: the question mock records an expulsion per match). A session
- * opened in an earlier run is not in memory, so it falls back to the `mock-session-<matchId>`
- * naming of the session start mock.
+ * opened in an earlier run is not in memory, so it falls back to the mock session id naming
+ * (`mock-session-id.ts`).
  */
 export function matchIdForSession(sessionId: string): string {
-  // Quick mode ids carry the session number (`mock-session-<matchId>-session-<n>`, H23).
-  return matchBySession.get(sessionId) ?? sessionId.replace(/^mock-session-/, '').replace(/-session-\d+$/, '');
+  return matchBySession.get(sessionId) ?? parseMockSessionId(sessionId).matchId;
 }
 
 /** Tests only: forgets every session. */

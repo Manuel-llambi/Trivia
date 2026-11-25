@@ -1,6 +1,11 @@
 import { mockExpulsionFor, recordMockExpulsion } from '@/features/expulsion/mock-expulsion-registry';
-import { isMockFastMode, mockFastProgress } from '@/features/fast-mode/mock-fast-mode';
-import { mockSessionIdFor } from '@/features/session-start/mock-session-start-source';
+import {
+  isMockFastMode,
+  MOCK_FAST_MODE_SCENARIO,
+  type MockFastModeScenario,
+  mockFastProgress,
+} from '@/features/fast-mode/mock-fast-mode';
+import { mockSessionIdFor } from '@/features/session-start/mock-session-id';
 import { recordSessionOpened, sessionStatusFor } from '@/features/session-start/mock-session-registry';
 
 import type { MatchDetail, MatchDetailSource, RankingEntry } from './match-detail-source';
@@ -309,6 +314,7 @@ type MockOptions = {
   delayMs?: number;
   fail?: boolean;
   failFirstAttempts?: number;
+  fastModeScenario?: MockFastModeScenario;
 };
 
 export function createMockMatchDetailSource({
@@ -316,6 +322,7 @@ export function createMockMatchDetailSource({
   delayMs = MOCK_DELAY_MS,
   fail = MOCK_FAIL,
   failFirstAttempts = MOCK_FAIL_FIRST_ATTEMPTS,
+  fastModeScenario = MOCK_FAST_MODE_SCENARIO,
 }: MockOptions = {}): MatchDetailSource {
   let attempts = 0;
   // Built on the first request, so `closing` counts its 15 s from opening the detail.
@@ -345,7 +352,7 @@ export function createMockMatchDetailSource({
           };
           // Out of the match (H18) takes priority over any session state and over a lost day.
           const reported = expulsion ? asExpelled(current, expulsion.finalPosition) : withMissedDay(current);
-          resolve(isMockFastMode(matchId) ? withFastMode(reported) : reported);
+          resolve(isMockFastMode(matchId, fastModeScenario) ? withFastMode(reported) : reported);
         }, delayMs);
       }),
   };

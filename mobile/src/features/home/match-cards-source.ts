@@ -39,6 +39,12 @@ export type MatchCardData = {
    * ("Sesión N de 5"). Absent means a normal match.
    */
   fastMode?: boolean;
+  /**
+   * H16/H22: today's session was started before the window closed. A `closed` card with a
+   * started session is not a missed session (the missing questions count as wrong, like the
+   * Match detail), so it shows no missed session notice. Absent means not started.
+   */
+  sessionStarted?: boolean;
 };
 
 /**

@@ -13,6 +13,10 @@ import { completedSessionCountFor, sessionStatusFor } from '@/features/session-s
  *     so on until session 5, whose summary goes back with "Ver partida").
  * - MOCK_FAST_MODE_FIRST_SESSION: the session the quick match is in when the app opens (3, like
  *   the reference "Día 3 de 5", so sessions 3, 4 and 5 can be played in a row).
+ * Each mock source factory takes a `fastModeScenario` option (default MOCK_FAST_MODE_SCENARIO),
+ * so tests can turn quick mode on without touching the runtime default.
+ * Quick mode session ids (one per session number) are built and parsed in
+ * `session-start/mock-session-id.ts`.
  * Nothing here moves Pulsos or decides a topic: it only numbers the sessions like the server.
  */
 export type MockFastModeScenario = 'off' | 'on';
@@ -58,20 +62,6 @@ export function mockFastProgress(matchId: string): MockFastProgress {
 /** Number of the session the server would open next for `matchId` (none open right now). */
 export function mockFastNextSession(matchId: string): number {
   return MOCK_FAST_MODE_FIRST_SESSION + completedSessionCountFor(matchId);
-}
-
-/**
- * Quick mode opens one session per session number, so each one has its own id (the normal
- * `mock-session-<matchId>` of the session start mock plus the number).
- */
-export function mockFastSessionIdFor(matchId: string, session: number): string {
-  return `mock-session-${matchId}-session-${session}`;
-}
-
-/** Session number carried by a quick mode session id; null for a normal one. */
-export function mockFastSessionNumberOf(sessionId: string): number | null {
-  const match = /-session-(\d+)$/.exec(sessionId);
-  return match ? Number(match[1]) : null;
 }
 
 /**

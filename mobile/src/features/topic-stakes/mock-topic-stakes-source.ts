@@ -1,4 +1,9 @@
-import { isMockFastMode, mockFastNextSession } from '@/features/fast-mode/mock-fast-mode';
+import {
+  isMockFastMode,
+  MOCK_FAST_MODE_SCENARIO,
+  type MockFastModeScenario,
+  mockFastNextSession,
+} from '@/features/fast-mode/mock-fast-mode';
 
 import type { AtLeastTier, TopicStakeContext, TopicStakesSource } from './topic-stakes-source';
 
@@ -70,6 +75,7 @@ type MockOptions = {
   delayMs?: number;
   fail?: boolean;
   failFirstAttempts?: number;
+  fastModeScenario?: MockFastModeScenario;
 };
 
 export function createMockTopicStakesSource({
@@ -77,6 +83,7 @@ export function createMockTopicStakesSource({
   delayMs = MOCK_STAKES_DELAY_MS,
   fail = MOCK_STAKES_FAIL,
   failFirstAttempts = MOCK_STAKES_FAIL_FIRST_ATTEMPTS,
+  fastModeScenario = MOCK_FAST_MODE_SCENARIO,
 }: MockOptions = {}): TopicStakesSource {
   let attempts = 0;
 
@@ -85,7 +92,7 @@ export function createMockTopicStakesSource({
       attempts += 1;
       const shouldFail = fail || attempts <= failFirstAttempts;
       const { availablePulsos, standingAtOpen: scenarioStanding, atLeastTiers = AT_LEAST_TIERS } = SCENARIOS[scenario];
-      const standingAtOpen = isMockFastMode(matchId)
+      const standingAtOpen = isMockFastMode(matchId, fastModeScenario)
         ? (FAST_MODE_STANDING_AT_OPEN[mockFastNextSession(matchId)] ?? scenarioStanding)
         : scenarioStanding;
       return new Promise<TopicStakeContext>((resolve, reject) => {

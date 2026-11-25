@@ -4,7 +4,7 @@ import { createMockMatchCardsSource } from '../../home/mock-match-cards-source';
 import { createMockMatchDetailSource } from '../../match-detail/mock-match-detail-source';
 import { createMockQuestionSource } from '../../question/mock-question-source';
 import { nextActionLabel } from '../../question/question-result';
-import { mockSessionIdFor } from '../../session-start/mock-session-start-source';
+import { mockSessionIdFor } from '../../session-start/mock-session-id';
 import {
   recordSessionCompleted,
   recordSessionOpened,

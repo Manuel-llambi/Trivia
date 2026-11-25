@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from '@jest/globals';
 
 import { createMockDaySummarySource, withFastMode as summaryWithFastMode } from '../../day-summary/mock-day-summary-source';
 import { createMockMatchDetailSource, withFastMode as detailWithFastMode } from '../../match-detail/mock-match-detail-source';
+import { mockSessionIdFor, parseMockSessionId } from '../../session-start/mock-session-id';
 import {
   matchIdForSession,
   recordSessionCompleted,
@@ -14,8 +15,6 @@ import {
   MOCK_FAST_MODE_MATCH_ID,
   mockFastNextSession,
   mockFastProgress,
-  mockFastSessionIdFor,
-  mockFastSessionNumberOf,
   mockFinalSessionComplete,
   mockTopicRevealKey,
 } from '../mock-fast-mode';
@@ -30,7 +29,7 @@ const MATCH = MOCK_FAST_MODE_MATCH_ID;
 
 /** Plays the next session of the quick match to the end, like the topic, session and question mocks. */
 function playNextSession(): string {
-  const sessionId = mockFastSessionIdFor(MATCH, mockFastNextSession(MATCH));
+  const sessionId = mockSessionIdFor(MATCH, mockFastNextSession(MATCH));
   recordSessionOpened(MATCH, sessionId);
   recordSessionCompleted(sessionId);
   return sessionId;
@@ -59,7 +58,7 @@ describe('mockFastProgress', () => {
   });
 
   it('a session being played is still the current one', () => {
-    recordSessionOpened(MATCH, mockFastSessionIdFor(MATCH, 3));
+    recordSessionOpened(MATCH, mockSessionIdFor(MATCH, 3));
     expect(mockFastProgress(MATCH)).toMatchObject({ session: 3, played: false, nextSessionReady: false });
   });
 
@@ -79,12 +78,22 @@ describe('mockFastProgress', () => {
 
 describe('session ids', () => {
   it('one id per session number, and back to the match', () => {
-    const sessionId = mockFastSessionIdFor(MATCH, 4);
+    const sessionId = mockSessionIdFor(MATCH, 4);
     expect(sessionId).toBe('mock-session-match-viernes-session-4');
-    expect(mockFastSessionNumberOf(sessionId)).toBe(4);
-    expect(mockFastSessionNumberOf('mock-session-match-viernes')).toBeNull();
+    expect(parseMockSessionId(sessionId)).toEqual({ matchId: MATCH, session: 4 });
     // Even when the session was opened in an earlier run (not in memory).
     expect(matchIdForSession(sessionId)).toBe(MATCH);
+  });
+
+  it('a normal session id carries the match and no session number', () => {
+    const sessionId = mockSessionIdFor(MATCH);
+    expect(sessionId).toBe('mock-session-match-viernes');
+    expect(parseMockSessionId(sessionId)).toEqual({ matchId: MATCH, session: null });
+    expect(matchIdForSession(sessionId)).toBe(MATCH);
+  });
+
+  it('an id without the mock prefix is taken as the match id', () => {
+    expect(parseMockSessionId('m1')).toEqual({ matchId: 'm1', session: null });
   });
 });
 
@@ -136,10 +145,10 @@ describe('Match detail of a quick match', () => {
 describe('Day summary of a quick match', () => {
   it('quick mode with the session number; "Descubrir tema" until session 5', async () => {
     const source = createMockDaySummarySource({ delayMs: 0 });
-    const fourth = summaryWithFastMode(await source.getDaySummary(mockFastSessionIdFor(MATCH, 4)), 'on');
+    const fourth = summaryWithFastMode(await source.getDaySummary(mockSessionIdFor(MATCH, 4)), 'on');
     expect(fourth).toMatchObject({ matchId: MATCH, mode: 'quick', day: 4, totalDays: 5, isFinalDay: false });
 
-    const fifth = summaryWithFastMode(await source.getDaySummary(mockFastSessionIdFor(MATCH, 5)), 'on');
+    const fifth = summaryWithFastMode(await source.getDaySummary(mockSessionIdFor(MATCH, 5)), 'on');
     expect(fifth).toMatchObject({ mode: 'quick', day: 5, isFinalDay: true });
   });
 

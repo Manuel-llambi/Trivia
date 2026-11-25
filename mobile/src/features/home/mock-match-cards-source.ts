@@ -1,5 +1,11 @@
 import { mockExpulsionFor } from '@/features/expulsion/mock-expulsion-registry';
-import { isMockFastMode, mockFastProgress } from '@/features/fast-mode/mock-fast-mode';
+import {
+  isMockFastMode,
+  MOCK_FAST_MODE_SCENARIO,
+  type MockFastModeScenario,
+  mockFastProgress,
+} from '@/features/fast-mode/mock-fast-mode';
+import { sessionStatusFor } from '@/features/session-start/mock-session-registry';
 
 import type { HomeMatch, MatchCardData, MatchCardsSource, PlayedTodayCardData } from './match-cards-source';
 
@@ -17,7 +23,9 @@ import type { HomeMatch, MatchCardData, MatchCardsSource, PlayedTodayCardData } 
  *   H22: missed (like `reference`, but today's window of "Trivia de los viernes" already closed
  *   without playing: chip "Cerrada", bag and net untouched, the notice "Esta sesión cerró sin
  *   jugarse. No se movieron pulsos." and `neutral` "Ver ranking"; only in "Todas"). `closing`
- *   and `mixed` show the same notice once their card is closed.
+ *   and `mixed` show the same notice once their card is closed. A session started before the
+ *   close (recorded in the shared session registry, H16) is not a missed one: the card turns
+ *   "Cerrada" without the notice, like the Match detail.
  *   H23: with `MOCK_FAST_MODE_SCENARIO = 'on'` (in `mock-fast-mode.ts`), "Trivia de los viernes"
  *   is a quick match in any scenario: "MODO RÁPIDO" chip and "Sesión 3 de 5". Once its session
  *   is played, it comes back as a compact "Jugada hoy" card (also in "Te toca") with
@@ -246,13 +254,32 @@ type MockOptions = {
   delayMs?: number;
   fail?: boolean;
   failFirstAttempts?: number;
+  fastModeScenario?: MockFastModeScenario;
 };
+
+/**
+ * Mock "server" decisions for one card at `now`: an expulsion (H18) reports `out`; a played card
+ * whose next session opened is playable again; a window past its close reports `closed` (`out`
+ * keeps priority), flagged `sessionStarted` when today's session was started (H16, the same
+ * registry the Match detail reads), so it is not shown as a missed session (H22).
+ */
+function reportCard(card: HomeMatch, now: number): HomeMatch {
+  const expulsion = mockExpulsionFor(card.id);
+  if (expulsion) return expelled(card, expulsion.finalPosition);
+  if (card.status === 'played-today') {
+    return Date.parse(card.nextSessionOpensAt) <= now ? reopened(card) : card;
+  }
+  const closed = card.status === 'closed' || (card.status === 'playable' && Date.parse(card.closesAt) <= now);
+  if (!closed) return card;
+  return sessionStatusFor(card.id) ? { ...card, status: 'closed', sessionStarted: true } : { ...card, status: 'closed' };
+}
 
 export function createMockMatchCardsSource({
   scenario = MOCK_SCENARIO,
   delayMs = MOCK_DELAY_MS,
   fail = MOCK_FAIL,
   failFirstAttempts = MOCK_FAIL_FIRST_ATTEMPTS,
+  fastModeScenario = MOCK_FAST_MODE_SCENARIO,
 }: MockOptions = {}): MatchCardsSource {
   let attempts = 0;
   const cards = buildScenario(scenario, Date.now());
@@ -267,19 +294,15 @@ export function createMockMatchCardsSource({
             reject(new Error('Mock match cards source failure'));
             return;
           }
-          // Mock "server" decisions: a window past its close reports `closed` (`out` keeps
-          // priority); a played card whose next session opened is playable again.
           const now = Date.now();
           resolve(
             cards.map((card): HomeMatch => {
-              const expulsion = mockExpulsionFor(card.id);
-              if (expulsion) return expelled(card, expulsion.finalPosition);
-              if (card.status === 'played-today') {
-                return Date.parse(card.nextSessionOpensAt) <= now ? reopened(card) : card;
-              }
-              const current: MatchCardData =
-                card.status === 'playable' && Date.parse(card.closesAt) <= now ? { ...card, status: 'closed' } : card;
-              return isMockFastMode(card.id) ? withFastMode(current) : current;
+              const reported = reportCard(card, now);
+              // Quick mode (H23) also numbers an expelled match's card by session, like the
+              // Match detail.
+              return reported.status !== 'played-today' && isMockFastMode(card.id, fastModeScenario)
+                ? withFastMode(reported)
+                : reported;
             }),
           );
         }, delayMs);

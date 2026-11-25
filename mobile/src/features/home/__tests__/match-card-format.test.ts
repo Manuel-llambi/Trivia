@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   buildResultA11yLabel,
+  cardShowsMissedSessionNotice,
   formatCountdown,
   FAST_MODE_LABEL,
   formatDay,
@@ -10,7 +11,6 @@ import {
   formatPlayerCount,
   formatStanding,
   MISSED_SESSION_MESSAGE,
-  showsMissedSessionNotice,
 } from '../match-card-format';
 
 describe('formatCountdown', () => {
@@ -142,10 +142,14 @@ describe('missed session notice (H22)', () => {
   });
 
   it('shows only on a card the server reports closed', () => {
-    expect(showsMissedSessionNotice('closed')).toBe(true);
-    expect(showsMissedSessionNotice('playable')).toBe(false);
+    expect(cardShowsMissedSessionNotice({ status: 'closed' })).toBe(true);
+    expect(cardShowsMissedSessionNotice({ status: 'playable' })).toBe(false);
     // "Fuera de la partida" takes priority over "Cerrada" (N4).
-    expect(showsMissedSessionNotice('out')).toBe(false);
+    expect(cardShowsMissedSessionNotice({ status: 'out' })).toBe(false);
+  });
+
+  it('does not show when the session was started before the close (H16, like the Match detail)', () => {
+    expect(cardShowsMissedSessionNotice({ status: 'closed', sessionStarted: true })).toBe(false);
   });
 
   it('keeps an untouched match net neutral, never red', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { formatRowSummary, getBottomAction, showMissedSessionNotice } from '../match-detail-format';
+import { detailShowsMissedSessionNotice, formatRowSummary, getBottomAction } from '../match-detail-format';
 import type { MatchDetail, RankingEntry } from '../match-detail-source';
 import { createMockMatchDetailSource, withMissedDay } from '../mock-match-detail-source';
 
@@ -35,16 +35,16 @@ const detail = (overrides: Partial<MatchDetail> = {}): MatchDetail => ({
   ...overrides,
 });
 
-describe('showMissedSessionNotice', () => {
+describe('detailShowsMissedSessionNotice', () => {
   it('shows when the window closed and the session was never started', () => {
-    expect(showMissedSessionNotice('closed', 'to-play')).toBe(true);
+    expect(detailShowsMissedSessionNotice('closed', 'to-play')).toBe(true);
   });
 
   it('does not show while open, after playing, with a started session (H16) or when out (N4)', () => {
-    expect(showMissedSessionNotice('open', 'to-play')).toBe(false);
-    expect(showMissedSessionNotice('closed', 'played-today')).toBe(false);
-    expect(showMissedSessionNotice('closed', 'in-session')).toBe(false);
-    expect(showMissedSessionNotice('closed', 'out')).toBe(false);
+    expect(detailShowsMissedSessionNotice('open', 'to-play')).toBe(false);
+    expect(detailShowsMissedSessionNotice('closed', 'played-today')).toBe(false);
+    expect(detailShowsMissedSessionNotice('closed', 'in-session')).toBe(false);
+    expect(detailShowsMissedSessionNotice('closed', 'out')).toBe(false);
   });
 
   it('goes with the neutral "Ver ranking" and never with "Jugar la sesión"', () => {

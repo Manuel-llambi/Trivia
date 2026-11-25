@@ -22,11 +22,11 @@ import { useExpulsionNotice } from '@/features/expulsion/use-expulsion-notice';
 import { formatDay } from '@/features/home/match-card-format';
 import { useCountdown } from '@/features/home/use-countdown';
 import {
+  detailShowsMissedSessionNotice,
   formatHeaderSubtitle,
   getBottomAction,
   getPlayTarget,
   showClosedChip,
-  showMissedSessionNotice,
 } from '@/features/match-detail/match-detail-format';
 import type { MatchDetail } from '@/features/match-detail/match-detail-source';
 import {
@@ -243,7 +243,7 @@ function ReadyMatchDetail({
             closed={showClosedChip(detail.windowStatus, detail.myStatus)}
           />
           {/* H22 (provisional place): right under "Tu puesto", whose net the lost day did not touch. */}
-          {showMissedSessionNotice(detail.windowStatus, detail.myStatus) && <MissedSessionNotice />}
+          {detailShowsMissedSessionNotice(detail.windowStatus, detail.myStatus) && <MissedSessionNotice />}
         </>
       }>
       {tab === 'ranking' ? <RankingList ranking={detail.ranking} /> : history}

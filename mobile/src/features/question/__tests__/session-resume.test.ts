@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from '@jest/globals';
 
 import { createMockMatchDetailSource } from '../../match-detail/mock-match-detail-source';
-import { createMockSessionStartSource, mockSessionIdFor } from '../../session-start/mock-session-start-source';
+import { mockSessionIdFor } from '../../session-start/mock-session-id';
+import { createMockSessionStartSource } from '../../session-start/mock-session-start-source';
 import {
   recordSessionCompleted,
   recordSessionOpened,

@@ -1,5 +1,11 @@
-import { isMockFastMode, mockFastNextSession, mockFastSessionIdFor } from '@/features/fast-mode/mock-fast-mode';
+import {
+  isMockFastMode,
+  MOCK_FAST_MODE_SCENARIO,
+  type MockFastModeScenario,
+  mockFastNextSession,
+} from '@/features/fast-mode/mock-fast-mode';
 
+import { mockSessionIdFor } from './mock-session-id';
 import { recordSessionOpened } from './mock-session-registry';
 import type { SessionStartSource, StartSessionRequest, StartSessionResult } from './session-start-source';
 
@@ -35,12 +41,8 @@ type MockOptions = {
   fail?: boolean;
   failFirstAttempts?: number;
   bag?: number;
+  fastModeScenario?: MockFastModeScenario;
 };
-
-/** The mock server opens one session per match and day. */
-export function mockSessionIdFor(matchId: string): string {
-  return `mock-session-${matchId}`;
-}
 
 function reservedOf({ stakes }: StartSessionRequest): number {
   return stakes.winSession + (stakes.atLeast?.amount ?? 0);
@@ -52,6 +54,7 @@ export function createMockSessionStartSource({
   fail = MOCK_SESSION_START_FAIL,
   failFirstAttempts = MOCK_SESSION_START_FAIL_FIRST_ATTEMPTS,
   bag = MOCK_SESSION_START_BAG,
+  fastModeScenario = MOCK_FAST_MODE_SCENARIO,
 }: MockOptions = {}): SessionStartSource {
   const answered = new Map<string, StartSessionResult>();
   let attempts = 0;
@@ -67,9 +70,10 @@ export function createMockSessionStartSource({
       return { status: 'insufficient-pulsos', matchId, availablePulsos: bag };
     }
     const available = scenario === 'insufficient-pulsos' ? bag : 62;
-    // Quick mode (H23): a new session per session number, right after the previous one.
-    const sessionId = isMockFastMode(matchId)
-      ? mockFastSessionIdFor(matchId, mockFastNextSession(matchId))
+    // One session per match and day; quick mode (H23): a new session per session number, right
+    // after the previous one.
+    const sessionId = isMockFastMode(matchId, fastModeScenario)
+      ? mockSessionIdFor(matchId, mockFastNextSession(matchId))
       : mockSessionIdFor(matchId);
     recordSessionOpened(matchId, sessionId);
     return {

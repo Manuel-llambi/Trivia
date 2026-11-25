@@ -108,10 +108,11 @@ export function showClosedChip(windowStatus: WindowStatus, myStatus: MyMatchStat
 }
 
 /**
- * H22: today's window closed and the player never started the session, so the day is lost
+ * Match detail side of the H22 rule (the home card side is `cardShowsMissedSessionNotice`):
+ * today's window closed and the player never started the session, so the day is lost
  * (0 correct answers, no stakes, bag untouched). Shows "Esta sesión cerró sin jugarse. No se
  * movieron pulsos." Not when out (N4 priority), played today, or with a started session (H16).
  */
-export function showMissedSessionNotice(windowStatus: WindowStatus, myStatus: MyMatchStatus): boolean {
+export function detailShowsMissedSessionNotice(windowStatus: WindowStatus, myStatus: MyMatchStatus): boolean {
   return windowStatus === 'closed' && myStatus === 'to-play';
 }

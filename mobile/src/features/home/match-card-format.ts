@@ -2,7 +2,7 @@
  * Pure text helpers for MatchCard. They only build copy from server values:
  * none of them computes Pulsos, standings or whether a window is open.
  */
-import type { MatchCardStatus, MatchStanding } from './match-cards-source';
+import type { MatchCardData, MatchCardStatus, MatchStanding } from './match-cards-source';
 
 export type NetTone = 'gain' | 'loss' | 'muted';
 
@@ -61,11 +61,13 @@ export function formatStanding(standing: MatchStanding, status: MatchCardStatus)
 export const MISSED_SESSION_MESSAGE = 'Esta sesión cerró sin jugarse. No se movieron pulsos.';
 
 /**
- * A full card reported `closed` by the server is a session the player did not play: a played
- * one comes as the compact "Jugada hoy" card (H3) and an expelled one as `out` (N4 priority).
+ * Home card side of the H22 rule (the Match detail side is `detailShowsMissedSessionNotice`):
+ * a full card reported `closed` by the server is a session the player did not play, unless the
+ * server reports it was started (H16: it counts as played). A played one comes as the compact
+ * "Jugada hoy" card (H3) and an expelled one as `out` (N4 priority).
  */
-export function showsMissedSessionNotice(status: MatchCardStatus): boolean {
-  return status === 'closed';
+export function cardShowsMissedSessionNotice(card: Pick<MatchCardData, 'status' | 'sessionStarted'>): boolean {
+  return card.status === 'closed' && !card.sessionStarted;
 }
 
 export function formatPlayerCount(count: number): string {

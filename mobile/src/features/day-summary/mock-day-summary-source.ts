@@ -4,9 +4,9 @@ import {
   MOCK_FAST_MODE_SCENARIO,
   type MockFastModeScenario,
   MOCK_FAST_MODE_TOTAL_SESSIONS,
-  mockFastSessionNumberOf,
 } from '@/features/fast-mode/mock-fast-mode';
 import type { RankingEntry } from '@/features/match-detail/match-detail-source';
+import { parseMockSessionId } from '@/features/session-start/mock-session-id';
 import { matchIdForSession } from '@/features/session-start/mock-session-registry';
 
 import type { DaySummary, DaySummarySource } from './day-summary-source';
@@ -168,7 +168,7 @@ export function withFastMode(
 ): DaySummary {
   const matchId = matchIdForSession(summary.sessionId);
   if (!isMockFastMode(matchId, fastModeScenario)) return summary;
-  const day = mockFastSessionNumberOf(summary.sessionId) ?? MOCK_FAST_MODE_FIRST_SESSION;
+  const day = parseMockSessionId(summary.sessionId).session ?? MOCK_FAST_MODE_FIRST_SESSION;
   return {
     ...summary,
     matchId,
@@ -184,6 +184,7 @@ type MockOptions = {
   delayMs?: number;
   fail?: boolean;
   failFirstAttempts?: number;
+  fastModeScenario?: MockFastModeScenario;
 };
 
 export function createMockDaySummarySource({
@@ -191,6 +192,7 @@ export function createMockDaySummarySource({
   delayMs = MOCK_SUMMARY_DELAY_MS,
   fail = MOCK_SUMMARY_FAIL,
   failFirstAttempts = MOCK_SUMMARY_FAIL_FIRST_ATTEMPTS,
+  fastModeScenario = MOCK_FAST_MODE_SCENARIO,
 }: MockOptions = {}): DaySummarySource {
   let attempts = 0;
   return {
@@ -203,7 +205,7 @@ export function createMockDaySummarySource({
             reject(new Error('Mock day summary source failure'));
             return;
           }
-          resolve(withFastMode(buildScenario(scenario, sessionId)));
+          resolve(withFastMode(buildScenario(scenario, sessionId), fastModeScenario));
         }, delayMs);
       }),
   };

@@ -1,4 +1,10 @@
-import { isMockFastMode, mockFastNextSession, mockTopicRevealKey } from '@/features/fast-mode/mock-fast-mode';
+import {
+  isMockFastMode,
+  MOCK_FAST_MODE_SCENARIO,
+  type MockFastModeScenario,
+  mockFastNextSession,
+  mockTopicRevealKey,
+} from '@/features/fast-mode/mock-fast-mode';
 
 import type { Topic, TopicRevealResult, TopicRevealSource, TopicRevealStatus } from './topic-reveal-source';
 
@@ -65,6 +71,7 @@ type MockOptions = {
   failFirstAttempts?: number;
   revealFail?: boolean;
   revealFailFirstAttempts?: number;
+  fastModeScenario?: MockFastModeScenario;
 };
 
 export function createMockTopicRevealSource({
@@ -74,10 +81,12 @@ export function createMockTopicRevealSource({
   failFirstAttempts = MOCK_TOPIC_FAIL_FIRST_ATTEMPTS,
   revealFail = MOCK_TOPIC_REVEAL_FAIL,
   revealFailFirstAttempts = MOCK_TOPIC_REVEAL_FAIL_FIRST_ATTEMPTS,
+  fastModeScenario = MOCK_FAST_MODE_SCENARIO,
 }: MockOptions = {}): TopicRevealSource {
   const scenarioTopic = TOPICS[scenario];
+  const revealKey = (matchId: string) => mockTopicRevealKey(matchId, fastModeScenario);
   const topicFor = (matchId: string): Topic =>
-    isMockFastMode(matchId)
+    isMockFastMode(matchId, fastModeScenario)
       ? (FAST_MODE_TOPICS[(mockFastNextSession(matchId) - 1) % FAST_MODE_TOPICS.length] ?? scenarioTopic)
       : scenarioTopic;
   const revealedMatches = new Set<string>();
@@ -101,7 +110,7 @@ export function createMockTopicRevealSource({
       return later<TopicRevealStatus>(
         fail || loadAttempts <= failFirstAttempts,
         () =>
-          scenario === 'revealed' || revealedMatches.has(mockTopicRevealKey(matchId))
+          scenario === 'revealed' || revealedMatches.has(revealKey(matchId))
             ? { matchId, revealed: true, topic: topicFor(matchId) }
             : { matchId, revealed: false },
         'Mock topic reveal status failure',
@@ -112,7 +121,7 @@ export function createMockTopicRevealSource({
       return later<TopicRevealResult>(
         revealFail || revealAttempts <= revealFailFirstAttempts,
         () => {
-          revealedMatches.add(mockTopicRevealKey(matchId));
+          revealedMatches.add(revealKey(matchId));
           return { matchId, topic: topicFor(matchId), reelTopics: REEL_TOPICS };
         },
         'Mock topic reveal failure',
