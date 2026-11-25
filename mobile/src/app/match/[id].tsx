@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ds/button';
 import { SegmentedControl } from '@/components/ds/segmented-control';
+import { ExpulsionSheet } from '@/components/expulsion/expulsion-sheet';
 import {
   MatchDetailError,
   MyStandingSkeleton,
@@ -15,6 +16,8 @@ import {
 import { MatchDetailHeader } from '@/components/match-detail/match-detail-header';
 import { MatchHistoryList, MatchHistorySkeleton } from '@/components/match-detail/match-history';
 import { MyStandingCard } from '@/components/match-detail/my-standing-card';
+import { mockExpulsionSource } from '@/features/expulsion/mock-expulsion-source';
+import { useExpulsionNotice } from '@/features/expulsion/use-expulsion-notice';
 import { formatDay } from '@/features/home/match-card-format';
 import { useCountdown } from '@/features/home/use-countdown';
 import {
@@ -39,6 +42,12 @@ import { useTheme } from '@/theme';
  * Match detail (H4) with its Historial tab (H5). Container: wires the data ports to the
  * render-only header, card, ranking and history. The history loads on its own port, so
  * its skeleton or error only replaces the Historial tab content.
+ *
+ * Expulsion (H18): when the server reports the player out and the expulsion sheet unseen (the
+ * bag reached 0 when "ganar la sesión" resolved, or the player left the session before seeing
+ * it), the sheet opens over this screen; after the Day summary its "Ver partida" lands here, so
+ * the order is summary, then sheet (N3). Closing it shows the Ranking tab from the top and
+ * marks it as seen.
  */
 export default function MatchDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -48,6 +57,8 @@ export default function MatchDetailScreen() {
     id,
   );
   const [tab, setTab] = useState<MatchDetailTab>(DEFAULT_MATCH_DETAIL_TAB);
+  const readyDetail = state.status === 'ready' ? state.detail : null;
+  const expulsion = useExpulsionNotice(mockExpulsionSource, id, readyDetail?.myStatus === 'out', readyDetail);
 
   const history =
     historyState.status === 'ready' ? (
@@ -101,17 +112,27 @@ export default function MatchDetailScreen() {
 
   if (state.status === 'ready') {
     return (
-      <ReadyMatchDetail
-        detail={state.detail}
-        tab={tab}
-        onTabChange={setTab}
-        history={history}
-        onBack={goBack}
-        onWindowExpired={onWindowExpired}
-        onViewRanking={showRanking}
-        onPlaySession={() => playSession(state.detail)}
-        scrollRef={scrollRef}
-      />
+      <>
+        <ReadyMatchDetail
+          detail={state.detail}
+          tab={tab}
+          onTabChange={setTab}
+          history={history}
+          onBack={goBack}
+          onWindowExpired={onWindowExpired}
+          onViewRanking={showRanking}
+          onPlaySession={() => playSession(state.detail)}
+          scrollRef={scrollRef}
+        />
+        {/* "Ver ranking", the veil or the system back button: the ranking of this screen. */}
+        <ExpulsionSheet
+          notice={expulsion.notice}
+          onClose={() => {
+            expulsion.dismiss();
+            showRanking();
+          }}
+        />
+      </>
     );
   }
 

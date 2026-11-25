@@ -1,4 +1,5 @@
-import { recordSessionCompleted } from '../session-start/mock-session-registry';
+import { pendingMockExpulsion, recordMockExpulsion } from '../expulsion/mock-expulsion-registry';
+import { matchIdForSession, recordSessionCompleted } from '../session-start/mock-session-registry';
 
 import type {
   AnswerResult,
@@ -19,7 +20,9 @@ import type {
  *   fresh (question 1 of 7, 57 Pulsos available),
  *   reference (starts at question 3 of 7 like `Pregunta/Elegida.png`; B, Amazonas, is right
  *     (H12), any other option is wrong (H13)),
- *   low-bag (7 available: the 10 pill is disabled, "Otro" goes up to 7),
+ *   low-bag (7 available and 5 reserved on the topic: the 10 pill is disabled, "Otro" goes up
+ *     to 7; risking the 7 and missing leaves 0 available with Pulsos reserved, which is not an
+ *     expulsion: the session goes on with 0, H11 and H18),
  *   empty-bag (0 available with Pulsos reserved on the topic: only 0, "Otro" disabled),
  *   resume (the first question was delivered 14 s ago: it opens at 0:06, urgent at 0:05),
  *   answered (question 3 of 7 already answered right with 5 at 0:09, like
@@ -33,7 +36,16 @@ import type {
  *   last (starts at question 7 of 7: after its result "Siguiente pregunta" leaves the session),
  *   window-closes (the window closes before the first answer arrives: closed block),
  *   closed (the window is already closed when the screen opens: the missing questions count as
- *     wrong with no Pulsos, H16).
+ *     wrong with no Pulsos, H16),
+ *   bust (H18: question 3 of 7 with 5 available and nothing reserved on the topic; risk the 5
+ *     and pick anything but B, Amazonas: the total bag reaches 0, the result shows "No era esa"
+ *     with "-5 pulsos" and the button "Continuar"; tapping it opens the expulsion sheet, which
+ *     closes to the Match detail with the player out of the match),
+ *   answered-bust (H18: the same wrong answer was already recorded before the connection
+ *     dropped; opens on the result with "Continuar", then the sheet).
+ * An expulsion is recorded in the shared expulsion registry, so the Match detail and the home
+ * card report the player out (refreshed when they come back into view) and the sheet is shown
+ * once: entering the session again after closing it goes straight back to the Match detail.
  * Coming back (H16): the session lives in memory for the whole app run, so leaving with "Salir"
  * and entering again from the Match detail resumes it with the server clock: the question on
  * screen keeps running while away (back with time: the time left; back after 22 s: settled as
@@ -58,7 +70,9 @@ export type MockQuestionScenario =
   | 'answered-expired'
   | 'last'
   | 'window-closes'
-  | 'closed';
+  | 'closed'
+  | 'bust'
+  | 'answered-bust';
 
 export const MOCK_QUESTION_SCENARIO: MockQuestionScenario = 'fresh';
 export const MOCK_QUESTION_DELAY_MS = 600;
@@ -80,6 +94,12 @@ const ANSWERED_STAKE = 5;
 const ANSWERED_WRONG_OPTION = 'q3-a';
 /** `answered-expired`: delivered 30 s ago, past the 22 s the server accepts. */
 const EXPIRED_ELAPSED_MS = 30_000;
+/**
+ * H18: what the server would report with an expulsion. Fixed values (the mock does not compute
+ * the reflection or the final position from the answers).
+ */
+const EXPELLED_FINAL_POSITION = 6;
+const EXPELLED_REFLECTION = { riskiestCount: 3, bagSharePercent: 80 } as const;
 
 /** Server-side question: the correct option and the explanation stay here. */
 type ServerQuestion = {
@@ -186,6 +206,10 @@ type SessionRecord = {
   /** Server clock time at which the current question was delivered. */
   deliveredAt: number | null;
   available: number;
+  /** Pulsos reserved on today's topic: the total bag is `available + reserved` (H18). */
+  reserved: number;
+  /** A question emptied the total bag: no more questions for this player (H18). */
+  expelled: boolean;
   /** Verdicts by question id (one answer per question). */
   verdicts: Map<string, QuestionVerdict>;
   /**
@@ -211,9 +235,24 @@ type MockOptions = {
 function availableFor(scenario: MockQuestionScenario): number {
   if (scenario === 'low-bag') return 7;
   if (scenario === 'empty-bag') return 0;
+  if (scenario === 'bust' || scenario === 'answered-bust') return 5;
   // 62 Pulsos with 5 reserved on "Ganar la sesión" (H8 and H10 references).
   return 57;
 }
+
+/** Reserved on today's topic: 5 on "Ganar la sesión", nothing in the bust scenarios. */
+function reservedFor(scenario: MockQuestionScenario): number {
+  return scenario === 'bust' || scenario === 'answered-bust' ? 0 : 5;
+}
+
+const STARTS_AT_THIRD: readonly MockQuestionScenario[] = [
+  'reference',
+  'answered',
+  'answered-wrong',
+  'answered-expired',
+  'bust',
+  'answered-bust',
+];
 
 export function createMockQuestionSource({
   scenario = MOCK_QUESTION_SCENARIO,
@@ -234,28 +273,22 @@ export function createMockQuestionSource({
     let session = sessions.get(sessionId);
     if (!session) {
       session = {
-        index:
-          scenario === 'reference' ||
-          scenario === 'answered' ||
-          scenario === 'answered-wrong' ||
-          scenario === 'answered-expired'
-            ? 2
-            : scenario === 'last'
-              ? QUESTIONS.length - 1
-              : 0,
+        index: STARTS_AT_THIRD.includes(scenario) ? 2 : scenario === 'last' ? QUESTIONS.length - 1 : 0,
         deliveredAt: scenario === 'resume' ? now() - RESUME_ELAPSED_MS : null,
         available: availableFor(scenario),
+        reserved: reservedFor(scenario),
+        expelled: false,
         verdicts: new Map(),
         onScreen: null,
         closed: scenario === 'closed',
       };
       sessions.set(sessionId, session);
-      if (scenario === 'answered' || scenario === 'answered-wrong') {
+      if (scenario === 'answered' || scenario === 'answered-wrong' || scenario === 'answered-bust') {
         // Answered before the connection dropped, with 5 Pulsos at 0:09: B (correct) or A (wrong).
         session.deliveredAt = now() - ANSWERED_ELAPSED_MS;
         const question = QUESTIONS[session.index];
         const optionId = scenario === 'answered' ? question.correctOptionId : ANSWERED_WRONG_OPTION;
-        settle(session, question, optionId, ANSWERED_STAKE);
+        settle(sessionId, session, question, optionId, ANSWERED_STAKE);
       }
       if (scenario === 'answered-expired') {
         // Delivered before leaving and never answered: settled as expired on the next load.
@@ -286,12 +319,29 @@ export function createMockQuestionSource({
   /**
    * Records the verdict and moves the bag (mirror of `settleQuestion`: correct pays double the
    * stake, so the net movement is +stake; wrong loses the stake, -stake). The session stays on the question until the player
-   * moves on.
+   * moves on. A loss that leaves the total bag (available plus reserved) at 0 expels the player
+   * (H18); 0 available with Pulsos reserved does not.
    */
-  function settle(session: SessionRecord, question: ServerQuestion, optionId: string | null, stake: number) {
+  function settle(
+    sessionId: string,
+    session: SessionRecord,
+    question: ServerQuestion,
+    optionId: string | null,
+    stake: number,
+  ) {
     const outcome = optionId === null ? 'expired' : optionId === question.correctOptionId ? 'correct' : 'wrong';
     const movement = outcome === 'correct' ? stake : outcome === 'wrong' ? -stake : 0;
     session.available = Math.max(0, session.available + movement);
+    const expelled = movement < 0 && session.available + session.reserved === 0;
+    if (expelled) {
+      session.expelled = true;
+      recordMockExpulsion({
+        matchId: matchIdForSession(sessionId),
+        moment: 'mid-session',
+        finalPosition: EXPELLED_FINAL_POSITION,
+        reflection: EXPELLED_REFLECTION,
+      });
+    }
     const elapsed = session.deliveredAt === null ? VISIBLE_MS : now() - session.deliveredAt;
     const verdict: QuestionVerdict = {
       questionId: question.id,
@@ -303,6 +353,7 @@ export function createMockQuestionSource({
       movement,
       availablePulsos: session.available,
       sessionComplete: session.index + 1 >= QUESTIONS.length,
+      expelled,
     };
     session.verdicts.set(question.id, verdict);
     session.onScreen = verdict;
@@ -313,6 +364,8 @@ export function createMockQuestionSource({
   const moveOn = (session: SessionRecord, afterQuestionId: string | undefined) => {
     if (!afterQuestionId || session.onScreen?.questionId !== afterQuestionId) return;
     session.onScreen = null;
+    // Expelled: the session is over for the player, there is no next question (H18).
+    if (session.expelled) return;
     session.index += 1;
     session.deliveredAt = null;
   };
@@ -331,12 +384,12 @@ export function createMockQuestionSource({
     }
     // Arrived after the accepted window: wrong with 0 Pulsos, the stake is not lost (H14).
     if (now() - session.deliveredAt > ACCEPTED_MS) {
-      return { status: 'resolved', verdict: settle(session, question, null, 0) };
+      return { status: 'resolved', verdict: settle(sessionId, session, question, null, 0) };
     }
     if (!Number.isInteger(stake) || stake < 0 || stake > session.available) {
       return { status: 'stake-rejected', availablePulsos: session.available };
     }
-    return { status: 'resolved', verdict: settle(session, question, optionId, stake) };
+    return { status: 'resolved', verdict: settle(sessionId, session, question, optionId, stake) };
   };
 
   const later = <T>(ms: number, shouldFail: boolean, work: () => T) =>
@@ -367,6 +420,8 @@ export function createMockQuestionSource({
         const session = sessionFor(sessionId);
         moveOn(session, afterQuestionId);
         if (session.onScreen) return { status: 'answered', question: payloadOf(session), verdict: session.onScreen };
+        // Out of the match (H18): the sheet while unseen, no more questions and no Day summary.
+        if (session.expelled) return { status: 'expelled', notice: pendingMockExpulsion(matchIdForSession(sessionId)) };
         if (session.closed) return { status: 'session-closed' };
         const question = current(session);
         if (!question) {
@@ -376,7 +431,7 @@ export function createMockQuestionSource({
         // Back after the accepted window (H16): the question on screen is over, wrong with 0
         // Pulsos; a stake chosen without "Responder" never arrived, so nothing is lost.
         if (session.deliveredAt !== null && now() - session.deliveredAt > ACCEPTED_MS) {
-          const verdict = settle(session, question, null, 0);
+          const verdict = settle(sessionId, session, question, null, 0);
           return { status: 'answered', question: payloadOf(session), verdict };
         }
         return { status: 'question', question: payloadOf(session) };
@@ -404,7 +459,7 @@ export function createMockQuestionSource({
         if (session.closed) return { status: 'session-closed' };
         const question = current(session);
         if (!question || question.id !== questionId) throw new Error('Mock: unknown question');
-        return { status: 'resolved', verdict: settle(session, question, null, 0) };
+        return { status: 'resolved', verdict: settle(sessionId, session, question, null, 0) };
       });
     },
   };

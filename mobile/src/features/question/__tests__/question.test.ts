@@ -44,6 +44,7 @@ const VERDICT: QuestionVerdict = {
   movement: 5,
   availablePulsos: 62,
   sessionComplete: false,
+  expelled: false,
 };
 
 describe('timer', () => {

@@ -1,3 +1,4 @@
+import { mockExpulsionFor, recordMockExpulsion } from '@/features/expulsion/mock-expulsion-registry';
 import { mockSessionIdFor } from '@/features/session-start/mock-session-start-source';
 import { recordSessionOpened, sessionStatusFor } from '@/features/session-start/mock-session-registry';
 
@@ -15,8 +16,16 @@ import type { MatchDetail, MatchDetailSource, RankingEntry } from './match-detai
  *   in-session (today's session was started in an earlier run and left half way, H16:
  *   "Jugar la sesión" goes straight back into it; MOCK_QUESTION_SCENARIO picks what the
  *   question screen finds: `resume`, `answered`, `answered-expired`, `closed`...).
+ *   out-unseen (H18: "ganar la sesión" emptied my bag after yesterday's session; the expulsion
+ *   sheet opens over this screen the first time, then only the out state stays),
+ *   expelled-after-session (H18, N3: my turn as in `reference`; once today's session is
+ *   finished, the server resolves "ganar la sesión" and my bag reaches 0, so after the Day
+ *   summary "Ver partida" lands here with the sheet on top. Pair it with
+ *   `MOCK_SUMMARY_SCENARIO = 'lost'` to read a matching summary).
  *   In every scenario where it is my turn, a session started from the topic screen is
  *   reported as open (`in-session`) until its last question, and then as played today.
+ *   An expulsion recorded by the question mock (`bust`, `answered-bust`) reports me out in
+ *   any scenario.
  * - MOCK_DELAY_MS: how long the loading skeleton stays on screen.
  * - MOCK_FAIL: true to show the error block (tap "Reintentar").
  * - MOCK_FAIL_FIRST_ATTEMPTS: fail only the first N calls, so retry succeeds afterwards.
@@ -32,7 +41,9 @@ export type MockMatchDetailScenario =
   | 'played'
   | 'out'
   | 'many'
-  | 'in-session';
+  | 'in-session'
+  | 'out-unseen'
+  | 'expelled-after-session';
 
 export const MOCK_SCENARIO: MockMatchDetailScenario = 'reference';
 export const MOCK_DELAY_MS = 800;
@@ -45,6 +56,10 @@ const HOUR_MS = 60 * MINUTE_MS;
 const CLOSING_SOON_MS = 15 * 1000;
 
 const active = { kind: 'active' } as const;
+/** H18: what the mock server reports with an expulsion after the session (fixed values). */
+const RESOLUTION_REFLECTION = { riskiestCount: 3, bagSharePercent: 80 } as const;
+/** Net of the match for an expelled player: the whole entry bag (50 in the MVP) lost. */
+const EXPELLED_NET = -50;
 
 type RowSeed = Omit<RankingEntry, 'participantId' | 'isMe' | 'status'> &
   Partial<Pick<RankingEntry, 'isMe' | 'status'>>;
@@ -147,7 +162,11 @@ function buildScenario(scenario: MockMatchDetailScenario, createdAt: number): Ma
     case 'played':
       return { ...base, myStatus: 'played-today' };
     case 'in-session':
-      // Opened in an earlier run: recorded in the shared registry on the first request.
+    case 'expelled-after-session':
+    case 'out-unseen':
+      // `in-session`: opened in an earlier run, recorded in the shared session registry on the
+      // first request. `out-unseen` and `expelled-after-session`: the expulsion registry turns
+      // this into the out state (see `asExpelled`).
       return base;
     case 'out':
       return {
@@ -198,6 +217,32 @@ function todaysSession(matchId: string, detail: MatchDetail): Pick<MatchDetail, 
   return { myStatus: 'to-play', openSessionId: null };
 }
 
+/**
+ * The mock server's view of an expelled player (H18): out of the match, no session, my row
+ * dimmed with "Sin pulsos" and a bag of 0 at the bottom, at the final position the expulsion
+ * reported. The others move up one place (no ties in the base scenarios).
+ */
+export function asExpelled(detail: MatchDetail, finalPosition: number): MatchDetail {
+  const me = detail.ranking.find((row) => row.isMe);
+  const others = detail.ranking.filter((row) => !row.isMe);
+  const ranking: RankingEntry[] = others.map((row, index) => ({ ...row, position: index + 1 }));
+  if (me) ranking.push({ ...me, position: finalPosition, bag: 0, status: { kind: 'out' } });
+  return { ...detail, myStatus: 'out', openSessionId: null, myPosition: finalPosition, myNet: EXPELLED_NET, ranking };
+}
+
+/** Expulsions the mock server decides on its own (not through the question mock). */
+function recordScenarioExpulsion(scenario: MockMatchDetailScenario, matchId: string, detail: MatchDetail) {
+  const resolvedAfterSession =
+    scenario === 'expelled-after-session' && sessionStatusFor(matchId)?.status === 'complete';
+  if (scenario !== 'out-unseen' && !resolvedAfterSession) return;
+  recordMockExpulsion({
+    matchId,
+    moment: 'win-session-resolution',
+    finalPosition: detail.ranking.length,
+    reflection: RESOLUTION_REFLECTION,
+  });
+}
+
 type MockOptions = {
   scenario?: MockMatchDetailScenario;
   delayMs?: number;
@@ -229,12 +274,16 @@ export function createMockMatchDetailSource({
           detail ??= buildScenario(scenario, Date.now());
           // Mock "server" decision: a window past its close reports `closed`.
           const closed = Date.parse(detail.closesAt) <= Date.now();
-          resolve({
+          recordScenarioExpulsion(scenario, matchId, detail);
+          const expulsion = mockExpulsionFor(matchId);
+          const current: MatchDetail = {
             ...detail,
             ...todaysSession(matchId, detail),
             id: matchId,
             windowStatus: closed ? 'closed' : detail.windowStatus,
-          });
+          };
+          // Out of the match (H18) takes priority over any session state.
+          resolve(expulsion ? asExpelled(current, expulsion.finalPosition) : current);
         }, delayMs);
       }),
   };

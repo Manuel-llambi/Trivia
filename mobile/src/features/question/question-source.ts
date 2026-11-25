@@ -5,6 +5,7 @@
  * answer and writes the movement to the Pulsos ledger. The correct option is never part of a
  * question payload: it only arrives in the verdict, after answering.
  */
+import type { ExpulsionNotice } from '../expulsion/expulsion-source';
 
 /** One option as the server sends it, already in its shuffled place. No correctness flag. */
 export type QuestionOption = { id: string; text: string };
@@ -41,12 +42,16 @@ export type QuestionPayload = {
  *   connection after answering); the app shows the verdict the server recorded (H12) and
  *   never sends it again.
  * - `session-complete`: every question was answered.
+ * - `expelled` (H18): a question emptied the total bag, so the session is over for the player
+ *   (no more questions and no Day summary, N3). `notice` carries the sheet while it is unseen;
+ *   null once it was seen.
  */
 export type CurrentQuestionResult =
   | { status: 'question'; question: QuestionPayload }
   | { status: 'answered'; question: QuestionPayload; verdict: QuestionVerdict }
   | { status: 'session-closed' }
-  | { status: 'session-complete' };
+  | { status: 'session-complete' }
+  | { status: 'expelled'; notice: ExpulsionNotice | null };
 
 export type SubmitAnswerRequest = {
   sessionId: string;
@@ -78,6 +83,12 @@ export type QuestionVerdict = {
   availablePulsos: number;
   /** True after the last question of the session. */
   sessionComplete: boolean;
+  /**
+   * True when this movement left the total bag (available plus reserved on the topic) at 0:
+   * the player is out of the match and sees no more questions (H18). Decided by the server; 0
+   * available with Pulsos still reserved is never an expulsion.
+   */
+  expelled: boolean;
 };
 
 /**

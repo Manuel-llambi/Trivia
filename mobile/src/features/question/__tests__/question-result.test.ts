@@ -9,6 +9,7 @@ import {
   getOptionDisplay,
   restoreAnswered,
   namesCorrectOption,
+  nextActionLabel,
   resultMark,
   resultNote,
   resultTitle,
@@ -27,6 +28,7 @@ const CORRECT: QuestionVerdict = {
   movement: 5,
   availablePulsos: 62,
   sessionComplete: false,
+  expelled: false,
 };
 
 const sent = startSending(chooseOption(initialAnswerState(57), 'q3-b'), 9_000);
@@ -343,5 +345,15 @@ describe('mock question source, result', () => {
     });
     const next = await source.getCurrentQuestion('s1', 'q3');
     expect(next.status === 'question' && next.question.number).toBe(4);
+  });
+});
+
+describe('button under the result (H18)', () => {
+  it('reads "Siguiente pregunta" unless the result expelled the player', () => {
+    expect(nextActionLabel(null)).toBe('Siguiente pregunta');
+    expect(nextActionLabel(CORRECT)).toBe('Siguiente pregunta');
+    expect(nextActionLabel({ ...CORRECT, outcome: 'wrong', movement: -5, availablePulsos: 0, expelled: true })).toBe(
+      'Continuar',
+    );
   });
 });

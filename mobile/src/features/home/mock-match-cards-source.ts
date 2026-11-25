@@ -1,3 +1,5 @@
+import { mockExpulsionFor } from '@/features/expulsion/mock-expulsion-registry';
+
 import type { HomeMatch, MatchCardData, MatchCardsSource, PlayedTodayCardData } from './match-cards-source';
 
 /**
@@ -7,6 +9,10 @@ import type { HomeMatch, MatchCardData, MatchCardsSource, PlayedTodayCardData } 
  *   H2: winning, losing, fresh, out, closing, multiple, empty.
  *   H3: reference (Dashboard/Todas.png), played-only ("Te toca" empty), opens-soon (a played
  *   card becomes playable after 15 s), mixed (playable + Cerrada + Fuera + played).
+ *   H18: an expulsion recorded in the shared registry (question mock `bust`, Match detail
+ *   `out-unseen` or `expelled-after-session`) turns that match's card into "Fuera de la
+ *   partida" (0, "sin pulsos", "Quedaste Nº", "Ver ranking"); the home reloads when it comes
+ *   back into view.
  * - MOCK_DELAY_MS: how long the loading skeleton stays on screen.
  * - MOCK_FAIL: true to show the error block (tap "Reintentar").
  * - MOCK_FAIL_FIRST_ATTEMPTS: fail only the first N calls, so retry succeeds afterwards.
@@ -93,6 +99,19 @@ const penaPlayed = (opensAtMs: number): PlayedTodayCardData => ({
   nextSessionOpensAt: new Date(opensAtMs).toISOString(),
   status: 'played-today',
 });
+
+/**
+ * The card of a match the player was expelled from (H18): bag 0, the frozen position, `out`
+ * (priority over `closed`, N4). A compact "Jugada hoy" card becomes a full card again, since
+ * "Fuera de la partida" only lives in the "Todas" tab as a full card (N4).
+ */
+const expelled = (card: HomeMatch, finalPosition: number): MatchCardData => {
+  const full: MatchCardData =
+    card.status === 'played-today'
+      ? { ...reopened(card), day: card.day, closesAt: card.nextSessionOpensAt }
+      : card;
+  return { ...full, bag: 0, net: -50, standing: { kind: 'ranked', position: finalPosition }, status: 'out' };
+};
 
 /**
  * What the mock "server" returns once a played card's next session opens: the same match,
@@ -212,6 +231,8 @@ export function createMockMatchCardsSource({
           const now = Date.now();
           resolve(
             cards.map((card): HomeMatch => {
+              const expulsion = mockExpulsionFor(card.id);
+              if (expulsion) return expelled(card, expulsion.finalPosition);
               if (card.status === 'played-today') {
                 return Date.parse(card.nextSessionOpensAt) <= now ? reopened(card) : card;
               }

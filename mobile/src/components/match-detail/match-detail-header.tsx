@@ -9,13 +9,15 @@ import { useTheme } from '@/theme';
 type MatchDetailHeaderProps = {
   /** Undefined while loading or on error: bars instead of text (no stale figures). */
   content?: { dayText: string; title: string; subtitle: string };
-  onBack: () => void;
+  /** Omitted on the Day summary (H17), whose only action is the button at the foot. */
+  onBack?: () => void;
 };
 
 /**
  * Forest header of the Match detail: square `neutral` back button (DS "Botón de ícono
  * cuadrado", R7), `brand-soft` day chip, title and "6 jugadores · Cierra en 6 h".
- * The back button works in every state, including loading and error. Render-only.
+ * The back button works in every state, including loading and error; without `onBack` the
+ * chip stays on the right and no back button is drawn. Render-only.
  */
 export function MatchDetailHeader({ content, onBack }: MatchDetailHeaderProps) {
   const { colors, space, radius, typography } = useTheme();
@@ -33,8 +35,8 @@ export function MatchDetailHeader({ content, onBack }: MatchDetailHeaderProps) {
         paddingHorizontal: space['space-5'],
         gap: space['space-4'],
       }}>
-      <View style={styles.topRow}>
-        <Button label="Volver" variant="neutral" icon={<ArrowLeftIcon />} onPress={onBack} />
+      <View style={[styles.topRow, !onBack && styles.chipOnly]}>
+        {onBack && <Button label="Volver" variant="neutral" icon={<ArrowLeftIcon />} onPress={onBack} />}
         {content ? <Chip label={content.dayText} tone="brand" /> : <View style={[bar, styles.chipBar]} />}
       </View>
 
@@ -60,6 +62,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  chipOnly: {
+    justifyContent: 'flex-end',
   },
   chipBar: {
     width: 110,

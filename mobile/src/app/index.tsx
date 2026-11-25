@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,6 +21,17 @@ export default function Index() {
   const { state, retry } = useHomeHeader(mockHomeHeaderSource);
   const matchCards = useMatchCards(mockMatchCardsSource);
   const [tab, setTab] = useState<HomeTab>(DEFAULT_HOME_TAB);
+
+  // Coming back from a match: the server may now report it out (H18), played or closed, so the
+  // cards reload silently (not on the first focus, which the initial load already covers).
+  const { refresh } = matchCards;
+  const focusedBefore = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focusedBefore.current) refresh();
+      focusedBefore.current = true;
+    }, [refresh]),
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>

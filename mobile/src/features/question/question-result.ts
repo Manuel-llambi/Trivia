@@ -131,3 +131,17 @@ export function restoreAnswered(verdict: QuestionVerdict): AnswerState {
     verdict,
   );
 }
+
+/** "Siguiente pregunta" (H11, also after the 7th, N2). */
+export const NEXT_QUESTION_LABEL = 'Siguiente pregunta';
+/**
+ * After the result that emptied the total bag there is no next question (H18): the button
+ * leads to the expulsion sheet. Provisional copy, no reference (the map leaves open whether
+ * the sheet appears by itself or on tapping the button).
+ */
+export const EXPELLED_CONTINUE_LABEL = 'Continuar';
+
+/** Label of the `brand` button under a result, from the server verdict. */
+export function nextActionLabel(verdict: QuestionVerdict | null): string {
+  return verdict?.expelled ? EXPELLED_CONTINUE_LABEL : NEXT_QUESTION_LABEL;
+}

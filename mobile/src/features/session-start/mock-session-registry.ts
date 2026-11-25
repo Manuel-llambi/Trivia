@@ -34,6 +34,15 @@ export function sessionStatusFor(matchId: string): MockSessionStatus | null {
   return byMatch.get(matchId) ?? null;
 }
 
+/**
+ * The match of `sessionId` (H18: the question mock records an expulsion per match). A session
+ * opened in an earlier run is not in memory, so it falls back to the `mock-session-<matchId>`
+ * naming of the session start mock.
+ */
+export function matchIdForSession(sessionId: string): string {
+  return matchBySession.get(sessionId) ?? sessionId.replace(/^mock-session-/, '');
+}
+
 /** Tests only: forgets every session. */
 export function resetMockSessionRegistry(): void {
   byMatch.clear();

@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   AccessibilityInfo,
   BackHandler,
@@ -16,11 +16,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnswerCard } from '@/components/ds/answer-card';
 import { Button } from '@/components/ds/button';
 import { ResultCard } from '@/components/ds/result-card';
+import { ExpulsionSheet } from '@/components/expulsion/expulsion-sheet';
 import { MatchDetailError } from '@/components/match-detail/match-detail-body';
 import { LeaveSessionOverlay } from '@/components/question/leave-session-overlay';
 import { QuestionHeader } from '@/components/question/question-header';
 import { QuestionStake } from '@/components/question/question-stake';
 import { QuestionTimer } from '@/components/question/question-timer';
+import { mockExpulsionSource } from '@/features/expulsion/mock-expulsion-source';
 import { mockQuestionSource } from '@/features/question/mock-question-source';
 import {
   CONNECTION_ERROR_MESSAGE,
@@ -37,6 +39,7 @@ import {
   formatResultOptionLabel,
   getOptionDisplay,
   namesCorrectOption,
+  nextActionLabel,
   resultMark,
   resultNote,
   resultTitle,
@@ -68,8 +71,7 @@ const PROMPT_LINE = 34;
  * reference image): the timer stays at 0, the correct option says "Correcta", the other three
  * dim and none shows as chosen; the card says "Se terminó el tiempo" with "0 pulsos" and "Cuenta
  * como error, no perdiste pulsos." before the explanation. "Siguiente pregunta" loads the next
- * question; after the last one it tells the server and goes back to the Match detail
- * (provisional until the day summary, H17).
+ * question; after the last one it tells the server and opens the Day summary (H17).
  *
  * Leaving and coming back (H16): the close button and the system back button open "¿Salir de
  * la sesión?"; "Salir" goes back to the Match detail while the server clock keeps running. The
@@ -77,6 +79,12 @@ const PROMPT_LINE = 34;
  * with no intermediate screen: the question on screen with its time left, a recorded result
  * (answered before the connection dropped, or expired while away), the next pending question,
  * or the closed block when the window closed. Nothing is resumed from a local clock.
+ *
+ * Expulsion (H18, N3): when the server says a result emptied the total bag, the button under
+ * the result reads "Continuar" (provisional); tapping it tells the server, which ends the
+ * session for the player and sends the expulsion sheet. No Day summary. The sheet closes to
+ * the Match detail ("Ver ranking", the veil or the system back button) and is marked as seen,
+ * so entering this session again goes straight back to the Match detail.
  */
 export default function QuestionScreen() {
   const { sessionId, matchId } = useLocalSearchParams<{ sessionId: string; matchId?: string }>();
@@ -88,12 +96,19 @@ export default function QuestionScreen() {
   const scrollRef = useRef<ScrollViewInstance>(null);
   const reducedMotion = useReducedMotion();
 
-  const backToMatch = () =>
-    matchId ? router.dismissTo({ pathname: '/match/[id]', params: { id: matchId } }) : router.dismissTo('/');
+  const backToMatch = useCallback(
+    (fallbackMatchId?: string) => {
+      const target = matchId ?? fallbackMatchId;
+      if (target) router.dismissTo({ pathname: '/match/[id]', params: { id: target } });
+      else router.dismissTo('/');
+    },
+    [matchId],
+  );
 
   // The system back button asks first, like the close button (the swipe back is disabled).
+  // Not once the session is over: closed, complete or expelled (the sheet handles back).
   useEffect(() => {
-    if (load.status === 'closed' || load.status === 'complete') return;
+    if (load.status === 'closed' || load.status === 'complete' || load.status === 'expelled') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       setLeaveOpen(true);
       return true;
@@ -102,12 +117,26 @@ export default function QuestionScreen() {
   }, [load.status]);
 
   // Nothing left to play (the server confirmed the last question, or the player came back to
-  // a finished session): back to the Match detail (provisional until H17).
+  // a finished session): the Day summary (H17, N2) takes this screen's place, so going back
+  // from it lands on the Match detail, never on a question.
   useEffect(() => {
     if (load.status !== 'complete') return;
-    if (matchId) router.dismissTo({ pathname: '/match/[id]', params: { id: matchId } });
-    else router.dismissTo('/');
-  }, [load.status, matchId]);
+    router.replace({ pathname: '/summary/[sessionId]', params: matchId ? { sessionId, matchId } : { sessionId } });
+  }, [load.status, matchId, sessionId]);
+
+  // Expelled with the sheet already seen (e.g. entering the session again): nothing to show here.
+  const expelledAndSeen = load.status === 'expelled' && load.notice === null;
+  useEffect(() => {
+    if (expelledAndSeen) backToMatch();
+  }, [expelledAndSeen, backToMatch]);
+
+  const expulsion = load.status === 'expelled' ? load.notice : null;
+  const closeExpulsion = () => {
+    if (!expulsion) return;
+    // Fire and forget: if it fails, the server keeps it unseen and the Match detail shows it again.
+    mockExpulsionSource.markExpulsionSeen(expulsion.matchId).catch(() => undefined);
+    backToMatch(expulsion.matchId);
+  };
 
   const question = load.status === 'ready' ? load.question : null;
   const closed = load.status === 'closed' || (question !== null && answer.phase === 'closed');
@@ -126,7 +155,7 @@ export default function QuestionScreen() {
   }, [resultShown, reducedMotion]);
 
   const action = question ? getFooterAction(answer) : null;
-  const onBlockAction = block?.action === 'back' ? backToMatch : block?.action === 'reload' ? reload : retry;
+  const onBlockAction = block?.action === 'back' ? () => backToMatch() : block?.action === 'reload' ? reload : retry;
 
   return (
     <View style={styles.container}>
@@ -160,8 +189,11 @@ export default function QuestionScreen() {
             {action?.kind === 'answer' && (
               <Button label="Responder" variant="brand" disabled={action.disabled} busy={action.busy} onPress={submit} />
             )}
-            {/* After the 7th the server answers `session-complete` and the effect above leaves. */}
-            {action?.kind === 'next' && <Button label="Siguiente pregunta" variant="brand" onPress={loadNext} />}
+            {/* After the 7th the server answers `session-complete` and the effect above opens the
+                summary; after a result that emptied the bag it answers `expelled` (H18). */}
+            {action?.kind === 'next' && (
+              <Button label={nextActionLabel(answer.verdict)} variant="brand" onPress={loadNext} />
+            )}
           </>
         }>
         {question ? (
@@ -184,6 +216,7 @@ export default function QuestionScreen() {
           backToMatch();
         }}
       />
+      <ExpulsionSheet notice={expulsion} onClose={closeExpulsion} />
     </View>
   );
 }

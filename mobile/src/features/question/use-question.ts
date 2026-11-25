@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { ExpulsionNotice } from '../expulsion/expulsion-source';
 import { runWithRetries } from '../session-start/session-start';
 import type { StakeSelection } from '../topic-stakes/topic-stakes';
 
@@ -26,6 +27,8 @@ export type QuestionLoad =
   | { status: 'error' }
   | { status: 'closed' }
   | { status: 'complete' }
+  /** Out of the match (H18): the sheet while unseen (`notice`), no more questions. */
+  | { status: 'expelled'; notice: ExpulsionNotice | null }
   /** `deadline`: local clock time at which the server's visible time ends. */
   | { status: 'ready'; question: QuestionPayload; deadline: number };
 
@@ -88,6 +91,8 @@ export function useQuestion(source: QuestionSource, sessionId: string, now: () =
           pendingKey.current = null;
           setAnswer(() => initialAnswerState(result.question.availablePulsos));
           setLoad({ status: 'ready', question: result.question, deadline: now() + result.question.remainingMs });
+        } else if (result.status === 'expelled') {
+          setLoad({ status: 'expelled', notice: result.notice });
         } else {
           setLoad({ status: result.status === 'session-closed' ? 'closed' : 'complete' });
         }
