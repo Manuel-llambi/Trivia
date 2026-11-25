@@ -4,18 +4,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeftIcon } from '@/components/ds/arrow-left-icon';
 import { Button } from '@/components/ds/button';
 import { Chip } from '@/components/ds/chip';
+import { FastModeChip } from '@/components/fast-mode/fast-mode-chip';
 import { useTheme } from '@/theme';
 
 type MatchDetailHeaderProps = {
   /** Undefined while loading or on error: bars instead of text (no stale figures). */
-  content?: { dayText: string; title: string; subtitle: string };
+  content?: { dayText: string; title: string; subtitle: string; fastMode?: boolean };
   /** Omitted on the Day summary (H17), whose only action is the button at the foot. */
   onBack?: () => void;
 };
 
 /**
  * Forest header of the Match detail: square `neutral` back button (DS "Botón de ícono
- * cuadrado", R7), `brand-soft` day chip, title and "6 jugadores · Cierra en 6 h".
+ * cuadrado", R7), `brand-soft` day chip, title and "6 jugadores · Cierra en 6 h". A quick match
+ * (H23) adds the neutral "MODO RÁPIDO" chip before the step chip, which reads "Sesión N de 5".
  * The back button works in every state, including loading and error; without `onBack` the
  * chip stays on the right and no back button is drawn. Render-only.
  */
@@ -37,7 +39,14 @@ export function MatchDetailHeader({ content, onBack }: MatchDetailHeaderProps) {
       }}>
       <View style={[styles.topRow, !onBack && styles.chipOnly]}>
         {onBack && <Button label="Volver" variant="neutral" icon={<ArrowLeftIcon />} onPress={onBack} />}
-        {content ? <Chip label={content.dayText} tone="brand" /> : <View style={[bar, styles.chipBar]} />}
+        {content ? (
+          <View style={[styles.chips, { gap: space['space-2'] }]}>
+            {content.fastMode && <FastModeChip />}
+            <Chip label={content.dayText} tone="brand" />
+          </View>
+        ) : (
+          <View style={[bar, styles.chipBar]} />
+        )}
       </View>
 
       {content ? (
@@ -62,6 +71,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    flexShrink: 1,
   },
   chipOnly: {
     justifyContent: 'flex-end',

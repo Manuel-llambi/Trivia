@@ -34,6 +34,11 @@ export type MatchCardData = {
   net: number;
   standing: MatchStanding;
   status: MatchCardStatus;
+  /**
+   * H23: the admin marked the match as quick (server config). `day` is then the session number
+   * ("Sesión N de 5"). Absent means a normal match.
+   */
+  fastMode?: boolean;
 };
 
 /**
@@ -53,6 +58,16 @@ export type PlayedTodayCardData = {
   /** Absolute instant (ISO 8601) when the next session opens. */
   nextSessionOpensAt: string;
   status: 'played-today';
+  /**
+   * H23: quick match (server config). `day` is the session just played ("Sesión N de 5") and
+   * there is no waiting for an opening: `nextSessionOpensAt` is not shown. Absent: normal match.
+   */
+  fastMode?: boolean;
+  /**
+   * H23, quick match only: the next session can be drawn now ("Descubrir tema"). False after the
+   * last session (the match resolves once everyone finishes).
+   */
+  nextSessionReady?: boolean;
 };
 
 /** Any card on the home list. `status` tells which shape it is. */

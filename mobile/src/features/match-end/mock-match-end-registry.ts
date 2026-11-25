@@ -1,5 +1,5 @@
 import { pendingMockExpulsion } from '../expulsion/mock-expulsion-registry';
-import { sessionStatusFor } from '../session-start/mock-session-registry';
+import { mockFinalSessionComplete } from '../fast-mode/mock-fast-mode';
 import type { MatchEnd } from './match-end-source';
 
 /**
@@ -10,7 +10,7 @@ import type { MatchEnd } from './match-end-source';
  * Readiness, as the server would decide it (N3: summary, then expulsion sheet, then end):
  * - a match whose expulsion sheet is still unseen is not ready (the sheet goes first);
  * - `afterSession` matches resolve only once today's session of that match is complete (the
- *   last player standing finished day 5).
+ *   last player standing finished day 5); in quick mode (H23), once session 5 is complete.
  */
 type MockMatchEnd = { end: MatchEnd; afterSession: boolean; seen: boolean };
 
@@ -25,7 +25,7 @@ export function recordMockMatchEnd(end: MatchEnd, { afterSession = false } = {})
 function isReady({ end, afterSession, seen }: MockMatchEnd): boolean {
   if (seen) return false;
   if (pendingMockExpulsion(end.matchId)) return false;
-  if (afterSession && sessionStatusFor(end.matchId)?.status !== 'complete') return false;
+  if (afterSession && !mockFinalSessionComplete(end.matchId)) return false;
   return true;
 }
 

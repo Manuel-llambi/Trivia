@@ -12,6 +12,8 @@ export type MockSessionStatus = { status: 'open'; sessionId: string } | { status
 
 const byMatch = new Map<string, MockSessionStatus>();
 const matchBySession = new Map<string, string>();
+/** Finished sessions per match (H23: quick mode plays several sessions of a match in a row). */
+const completedByMatch = new Map<string, Set<string>>();
 
 /** The session start mock opened `sessionId` for `matchId`. */
 export function recordSessionOpened(matchId: string, sessionId: string): void {
@@ -27,6 +29,14 @@ export function recordSessionCompleted(sessionId: string): void {
   const matchId = matchBySession.get(sessionId);
   if (matchId === undefined) return;
   byMatch.set(matchId, { status: 'complete', sessionId });
+  const completed = completedByMatch.get(matchId) ?? new Set<string>();
+  completed.add(sessionId);
+  completedByMatch.set(matchId, completed);
+}
+
+/** How many sessions of `matchId` the player finished in this run (H23). */
+export function completedSessionCountFor(matchId: string): number {
+  return completedByMatch.get(matchId)?.size ?? 0;
 }
 
 /** Today's session of `matchId`, as the server would report it; null when none started. */
@@ -40,11 +50,13 @@ export function sessionStatusFor(matchId: string): MockSessionStatus | null {
  * naming of the session start mock.
  */
 export function matchIdForSession(sessionId: string): string {
-  return matchBySession.get(sessionId) ?? sessionId.replace(/^mock-session-/, '');
+  // Quick mode ids carry the session number (`mock-session-<matchId>-session-<n>`, H23).
+  return matchBySession.get(sessionId) ?? sessionId.replace(/^mock-session-/, '').replace(/-session-\d+$/, '');
 }
 
 /** Tests only: forgets every session. */
 export function resetMockSessionRegistry(): void {
   byMatch.clear();
   matchBySession.clear();
+  completedByMatch.clear();
 }

@@ -1,3 +1,5 @@
+import { isMockFastMode, mockFastNextSession } from '@/features/fast-mode/mock-fast-mode';
+
 import type { AtLeastTier, TopicStakeContext, TopicStakesSource } from './topic-stakes-source';
 
 /**
@@ -13,6 +15,10 @@ import type { AtLeastTier, TopicStakeContext, TopicStakesSource } from './topic-
  *   pills follow the configuration).
  *   Every scenario except other-tiers uses the MVP tiers 4 ×1,3 / 5 ×2 / 6 ×4 / 7 ×8
  *   ("Acertar al menos 6", 5 pulsos → +15 / Cobrás 20).
+ *   H23: with `MOCK_FAST_MODE_SCENARIO = 'on'` (in `mock-fast-mode.ts`), each session of the
+ *   quick match has its own players standing, fixed by the server when the first player starts
+ *   it (FAST_MODE_STANDING_AT_OPEN): session 5 opens with 5 (×4,5), as if someone was expelled
+ *   during session 4 and counted from the next one.
  * - MOCK_STAKES_DELAY_MS: how long the section skeleton stays on screen.
  * - MOCK_STAKES_FAIL: true to fail every load (error block, tap "Reintentar").
  * - MOCK_STAKES_FAIL_FIRST_ATTEMPTS: fail only the first N loads, so "Reintentar" works.
@@ -56,6 +62,9 @@ const SCENARIOS: Record<MockStakesScenario, ScenarioValues> = {
   'other-tiers': { availablePulsos: 62, standingAtOpen: 6, atLeastTiers: OTHER_AT_LEAST_TIERS },
 };
 
+/** H23: players standing when the first player started each session of the quick match. */
+const FAST_MODE_STANDING_AT_OPEN: Record<number, number> = { 3: 6, 4: 6, 5: 5 };
+
 type MockOptions = {
   scenario?: MockStakesScenario;
   delayMs?: number;
@@ -75,7 +84,10 @@ export function createMockTopicStakesSource({
     getTopicStakeContext: (matchId) => {
       attempts += 1;
       const shouldFail = fail || attempts <= failFirstAttempts;
-      const { availablePulsos, standingAtOpen, atLeastTiers = AT_LEAST_TIERS } = SCENARIOS[scenario];
+      const { availablePulsos, standingAtOpen: scenarioStanding, atLeastTiers = AT_LEAST_TIERS } = SCENARIOS[scenario];
+      const standingAtOpen = isMockFastMode(matchId)
+        ? (FAST_MODE_STANDING_AT_OPEN[mockFastNextSession(matchId)] ?? scenarioStanding)
+        : scenarioStanding;
       return new Promise<TopicStakeContext>((resolve, reject) => {
         setTimeout(() => {
           if (shouldFail) {

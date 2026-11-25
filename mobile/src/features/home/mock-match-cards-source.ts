@@ -1,4 +1,5 @@
 import { mockExpulsionFor } from '@/features/expulsion/mock-expulsion-registry';
+import { isMockFastMode, mockFastProgress } from '@/features/fast-mode/mock-fast-mode';
 
 import type { HomeMatch, MatchCardData, MatchCardsSource, PlayedTodayCardData } from './match-cards-source';
 
@@ -17,6 +18,10 @@ import type { HomeMatch, MatchCardData, MatchCardsSource, PlayedTodayCardData } 
  *   without playing: chip "Cerrada", bag and net untouched, the notice "Esta sesión cerró sin
  *   jugarse. No se movieron pulsos." and `neutral` "Ver ranking"; only in "Todas"). `closing`
  *   and `mixed` show the same notice once their card is closed.
+ *   H23: with `MOCK_FAST_MODE_SCENARIO = 'on'` (in `mock-fast-mode.ts`), "Trivia de los viernes"
+ *   is a quick match in any scenario: "MODO RÁPIDO" chip and "Sesión 3 de 5". Once its session
+ *   is played, it comes back as a compact "Jugada hoy" card (also in "Te toca") with
+ *   `brand` "Descubrir tema" instead of "Abre…"; after session 5, without the button.
  * - MOCK_DELAY_MS: how long the loading skeleton stays on screen.
  * - MOCK_FAIL: true to show the error block (tap "Reintentar").
  * - MOCK_FAIL_FIRST_ATTEMPTS: fail only the first N calls, so retry succeeds afterwards.
@@ -139,6 +144,35 @@ const reopened = (card: PlayedTodayCardData): MatchCardData => {
   };
 };
 
+/** Cumulative correct answers of the quick match once a session is played (mock figure). */
+const FAST_MODE_CORRECT_ANSWERS = 20;
+
+/**
+ * H23: the mock server's view of a quick match. While a session is to be played (or being
+ * played) it is the full card of that session; once the player finished it, the compact
+ * "Jugada hoy" card of that session, with the next one ready unless it was the last.
+ */
+const withFastMode = (card: MatchCardData): HomeMatch => {
+  const progress = mockFastProgress(card.id);
+  if (!progress.played || card.status === 'out') {
+    return { ...card, day: progress.session, totalDays: progress.totalSessions, fastMode: true };
+  }
+  return {
+    id: card.id,
+    title: card.title,
+    avatars: card.avatars,
+    day: progress.session,
+    totalDays: progress.totalSessions,
+    standing: card.standing,
+    correctAnswers: FAST_MODE_CORRECT_ANSWERS,
+    // Not shown in quick mode (no opening to wait for).
+    nextSessionOpensAt: card.closesAt,
+    status: 'played-today',
+    fastMode: true,
+    nextSessionReady: progress.nextSessionReady,
+  };
+};
+
 function buildScenario(scenario: MockScenario, createdAt: number): HomeMatch[] {
   const later = createdAt + 16 * HOUR_MS + 20 * 60 * 1000 + 23 * 1000;
   const midnight = nextLocalMidnight(createdAt);
@@ -243,7 +277,9 @@ export function createMockMatchCardsSource({
               if (card.status === 'played-today') {
                 return Date.parse(card.nextSessionOpensAt) <= now ? reopened(card) : card;
               }
-              return card.status === 'playable' && Date.parse(card.closesAt) <= now ? { ...card, status: 'closed' } : card;
+              const current: MatchCardData =
+                card.status === 'playable' && Date.parse(card.closesAt) <= now ? { ...card, status: 'closed' } : card;
+              return isMockFastMode(card.id) ? withFastMode(current) : current;
             }),
           );
         }, delayMs);

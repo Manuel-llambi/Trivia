@@ -136,6 +136,12 @@ describe('getSummaryAction', () => {
 
   it('quick mode: "Descubrir tema" to the next draw (H23)', () => {
     expect(getSummaryAction('quick')).toEqual({ label: 'Descubrir tema', target: 'topic' });
+    expect(getSummaryAction('quick', false)).toEqual({ label: 'Descubrir tema', target: 'topic' });
+  });
+
+  it('quick mode after the last session: no next topic, "Ver partida" (H23, provisional)', () => {
+    expect(getSummaryAction('quick', true)).toEqual({ label: 'Ver partida', target: 'match' });
+    expect(getSummaryAction('normal', true)).toEqual({ label: 'Ver partida', target: 'match' });
   });
 });
 

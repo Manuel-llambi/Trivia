@@ -64,21 +64,27 @@ export function formatPlayedStanding(standing: MatchStanding): string {
   return standing.kind === 'all-even' ? 'Todos 0' : `Vas ${formatOrdinal(standing.position)}`;
 }
 
-/** Summary line: "Vas 2º · 11 aciertos · Abre mañana 00:00". */
+/**
+ * Summary line: "Vas 2º · 11 aciertos · Abre mañana 00:00". A quick match (H23) has no opening
+ * to wait for, so the line ends at the correct answers ("Descubrir tema" goes below it).
+ */
 export function formatPlayedSummary(
   standing: MatchStanding,
   correctAnswers: number,
   opensAt: string,
   nowMs: number,
+  fastMode = false,
 ): string {
-  return [formatPlayedStanding(standing), formatCorrectAnswers(correctAnswers), formatNextOpening(opensAt, nowMs)].join(
-    ' · ',
-  );
+  const parts = [formatPlayedStanding(standing), formatCorrectAnswers(correctAnswers)];
+  if (!fastMode) parts.push(formatNextOpening(opensAt, nowMs));
+  return parts.join(' · ');
 }
 
 /**
  * Accessible label for the whole pressable compact card (provisional format), e.g.
  * "Los del laburo, jugada hoy, Día 2 de 5. Vas 2º, 11 aciertos, Abre mañana 00:00".
+ * Quick match (H23): "Trivia de los viernes, jugada hoy, modo rápido, Sesión 3 de 5. Vas 2º,
+ * 11 aciertos" (no opening; the "Descubrir tema" button is read on its own).
  */
 export function buildPlayedCardA11yLabel(
   title: string,
@@ -87,6 +93,10 @@ export function buildPlayedCardA11yLabel(
   correctAnswers: number,
   opensAt: string,
   nowMs: number,
+  fastMode = false,
 ): string {
-  return `${title}, jugada hoy, ${dayText}. ${formatPlayedStanding(standing)}, ${formatCorrectAnswers(correctAnswers)}, ${formatNextOpening(opensAt, nowMs)}`;
+  const head = fastMode ? `${title}, jugada hoy, modo rápido, ${dayText}` : `${title}, jugada hoy, ${dayText}`;
+  const facts = [formatPlayedStanding(standing), formatCorrectAnswers(correctAnswers)];
+  if (!fastMode) facts.push(formatNextOpening(opensAt, nowMs));
+  return `${head}. ${facts.join(', ')}`;
 }

@@ -1,4 +1,5 @@
 import { mockExpulsionFor, recordMockExpulsion } from '@/features/expulsion/mock-expulsion-registry';
+import { isMockFastMode, mockFastProgress } from '@/features/fast-mode/mock-fast-mode';
 import { mockSessionIdFor } from '@/features/session-start/mock-session-start-source';
 import { recordSessionOpened, sessionStatusFor } from '@/features/session-start/mock-session-registry';
 
@@ -34,6 +35,10 @@ import type { MatchDetail, MatchDetailSource, RankingEntry } from './match-detai
  *   reported as open (`in-session`) until its last question, and then as played today.
  *   An expulsion recorded by the question mock (`bust`, `answered-bust`) reports me out in
  *   any scenario.
+ *   H23: with `MOCK_FAST_MODE_SCENARIO = 'on'` (in `mock-fast-mode.ts`), "Trivia de los viernes"
+ *   is a quick match in any scenario: "MODO RÁPIDO" chip and "Sesión N de 5" in the header; once
+ *   a session is played, `brand` "Descubrir tema" opens the draw of the next one (none after
+ *   session 5).
  * - MOCK_DELAY_MS: how long the loading skeleton stays on screen.
  * - MOCK_FAIL: true to show the error block (tap "Reintentar").
  * - MOCK_FAIL_FIRST_ATTEMPTS: fail only the first N calls, so retry succeeds afterwards.
@@ -242,6 +247,21 @@ function todaysSession(matchId: string, detail: MatchDetail): Pick<MatchDetail, 
 }
 
 /**
+ * H23: the mock server's view of a quick match: the session number instead of the day, and
+ * whether the next session can be drawn right after the one just played.
+ */
+export function withFastMode(detail: MatchDetail): MatchDetail {
+  const progress = mockFastProgress(detail.id);
+  return {
+    ...detail,
+    day: progress.session,
+    totalDays: progress.totalSessions,
+    fastMode: true,
+    nextSessionReady: detail.myStatus === 'played-today' && progress.nextSessionReady,
+  };
+}
+
+/**
  * H22: the mock server records today's lost day once the window closed and the session was
  * never started: my row turns `inactive` with one more missed day. Bag, net and position stay
  * as they were (a lost day moves no Pulsos). Any other state is returned as is.
@@ -324,7 +344,8 @@ export function createMockMatchDetailSource({
             windowStatus: closed ? 'closed' : detail.windowStatus,
           };
           // Out of the match (H18) takes priority over any session state and over a lost day.
-          resolve(expulsion ? asExpelled(current, expulsion.finalPosition) : withMissedDay(current));
+          const reported = expulsion ? asExpelled(current, expulsion.finalPosition) : withMissedDay(current);
+          resolve(isMockFastMode(matchId) ? withFastMode(reported) : reported);
         }, delayMs);
       }),
   };

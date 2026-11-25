@@ -65,6 +65,16 @@ export type MatchDetail = {
   myNet: number;
   /** Rows in display order, as sent by the server. */
   ranking: RankingEntry[];
+  /**
+   * H23: the admin marked the match as quick (server config). `day` is then the session number
+   * ("Sesión N de 5"). Absent means a normal match.
+   */
+  fastMode?: boolean;
+  /**
+   * H23, quick match only: the player finished `day` and the next session can be drawn right
+   * away ("Descubrir tema" instead of waiting for the next opening). False after the last one.
+   */
+  nextSessionReady?: boolean;
 };
 
 export interface MatchDetailSource {

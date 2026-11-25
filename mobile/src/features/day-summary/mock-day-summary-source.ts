@@ -1,4 +1,13 @@
+import {
+  isMockFastMode,
+  MOCK_FAST_MODE_FIRST_SESSION,
+  MOCK_FAST_MODE_SCENARIO,
+  type MockFastModeScenario,
+  MOCK_FAST_MODE_TOTAL_SESSIONS,
+  mockFastSessionNumberOf,
+} from '@/features/fast-mode/mock-fast-mode';
 import type { RankingEntry } from '@/features/match-detail/match-detail-source';
+import { matchIdForSession } from '@/features/session-start/mock-session-registry';
 
 import type { DaySummary, DaySummarySource } from './day-summary-source';
 
@@ -15,6 +24,10 @@ import type { DaySummary, DaySummarySource } from './day-summary-source';
  *   no-stakes (no confidence on the topic: only correct answers, net and bag),
  *   final-day (day 5 of 5: "Los resultados salen cuando todos terminen."),
  *   quick (admin quick mode, H23: the button reads "Descubrir tema" and opens the next draw).
+ *   H23: with `MOCK_FAST_MODE_SCENARIO = 'on'` (in `mock-fast-mode.ts`), a session of the quick
+ *   match turns any scenario into quick mode with its session number ("Sesión 4 de 5"); the
+ *   summary of session 5 is the last one (the notice, and "Ver partida" instead of "Descubrir
+ *   tema"). The figures stay the scenario's.
  * - MOCK_SUMMARY_DELAY_MS: how long the loading skeleton stays on screen.
  * - MOCK_SUMMARY_FAIL: true to show the error block (tap "Reintentar").
  * - MOCK_SUMMARY_FAIL_FIRST_ATTEMPTS: fail only the first N calls, so retry succeeds afterwards.
@@ -148,6 +161,24 @@ function buildScenario(scenario: MockDaySummaryScenario, sessionId: string): Day
   }
 }
 
+/** H23: a session of the quick match, as the server would report it (session number, last one). */
+export function withFastMode(
+  summary: DaySummary,
+  fastModeScenario: MockFastModeScenario = MOCK_FAST_MODE_SCENARIO,
+): DaySummary {
+  const matchId = matchIdForSession(summary.sessionId);
+  if (!isMockFastMode(matchId, fastModeScenario)) return summary;
+  const day = mockFastSessionNumberOf(summary.sessionId) ?? MOCK_FAST_MODE_FIRST_SESSION;
+  return {
+    ...summary,
+    matchId,
+    mode: 'quick',
+    day,
+    totalDays: MOCK_FAST_MODE_TOTAL_SESSIONS,
+    isFinalDay: day >= MOCK_FAST_MODE_TOTAL_SESSIONS,
+  };
+}
+
 type MockOptions = {
   scenario?: MockDaySummaryScenario;
   delayMs?: number;
@@ -172,7 +203,7 @@ export function createMockDaySummarySource({
             reject(new Error('Mock day summary source failure'));
             return;
           }
-          resolve(buildScenario(scenario, sessionId));
+          resolve(withFastMode(buildScenario(scenario, sessionId)));
         }, delayMs);
       }),
   };

@@ -1,3 +1,5 @@
+import { isMockFastMode, mockFastNextSession, mockTopicRevealKey } from '@/features/fast-mode/mock-fast-mode';
+
 import type { Topic, TopicRevealResult, TopicRevealSource, TopicRevealStatus } from './topic-reveal-source';
 
 /**
@@ -14,6 +16,9 @@ import type { Topic, TopicRevealResult, TopicRevealSource, TopicRevealStatus } f
  * - MOCK_TOPIC_FAIL_FIRST_ATTEMPTS: fail only the first N entry loads.
  * - MOCK_TOPIC_REVEAL_FAIL: true to fail every "Descubrir tema" (error block above the button).
  * - MOCK_TOPIC_REVEAL_FAIL_FIRST_ATTEMPTS: fail only the first N reveals, so "Reintentar" works.
+ * Quick mode (H23, `MOCK_FAST_MODE_SCENARIO` in `mock-fast-mode.ts`): the reveal is remembered
+ * per session, so each session of the quick match spins again, and the topic changes per
+ * session (FAST_MODE_TOPICS) so the sessions can be told apart.
  */
 export type MockTopicScenario = 'reference' | 'revealed' | 'long-name';
 
@@ -29,6 +34,15 @@ const TOPICS: Record<MockTopicScenario, Topic> = {
   revealed: { id: 'historia', name: 'Historia' },
   'long-name': { id: 'historia-arg', name: 'Historia argentina del siglo XX' },
 };
+
+/** Mock topics of the quick match, by session number (1 to 5). */
+const FAST_MODE_TOPICS: readonly Topic[] = [
+  { id: 'musica', name: 'Música' },
+  { id: 'ciencia', name: 'Ciencia' },
+  { id: 'geografia', name: 'Geografía' },
+  { id: 'historia', name: 'Historia' },
+  { id: 'deportes', name: 'Deportes' },
+];
 
 // Decorative names, taken from the reel prototype (`animacion_sorteo_tema.html`).
 const REEL_TOPICS = [
@@ -61,7 +75,11 @@ export function createMockTopicRevealSource({
   revealFail = MOCK_TOPIC_REVEAL_FAIL,
   revealFailFirstAttempts = MOCK_TOPIC_REVEAL_FAIL_FIRST_ATTEMPTS,
 }: MockOptions = {}): TopicRevealSource {
-  const topic = TOPICS[scenario];
+  const scenarioTopic = TOPICS[scenario];
+  const topicFor = (matchId: string): Topic =>
+    isMockFastMode(matchId)
+      ? (FAST_MODE_TOPICS[(mockFastNextSession(matchId) - 1) % FAST_MODE_TOPICS.length] ?? scenarioTopic)
+      : scenarioTopic;
   const revealedMatches = new Set<string>();
   let loadAttempts = 0;
   let revealAttempts = 0;
@@ -83,8 +101,8 @@ export function createMockTopicRevealSource({
       return later<TopicRevealStatus>(
         fail || loadAttempts <= failFirstAttempts,
         () =>
-          scenario === 'revealed' || revealedMatches.has(matchId)
-            ? { matchId, revealed: true, topic }
+          scenario === 'revealed' || revealedMatches.has(mockTopicRevealKey(matchId))
+            ? { matchId, revealed: true, topic: topicFor(matchId) }
             : { matchId, revealed: false },
         'Mock topic reveal status failure',
       );
@@ -94,8 +112,8 @@ export function createMockTopicRevealSource({
       return later<TopicRevealResult>(
         revealFail || revealAttempts <= revealFailFirstAttempts,
         () => {
-          revealedMatches.add(matchId);
-          return { matchId, topic, reelTopics: REEL_TOPICS };
+          revealedMatches.add(mockTopicRevealKey(matchId));
+          return { matchId, topic: topicFor(matchId), reelTopics: REEL_TOPICS };
         },
         'Mock topic reveal failure',
       );

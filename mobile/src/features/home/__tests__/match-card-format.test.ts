@@ -3,6 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import {
   buildResultA11yLabel,
   formatCountdown,
+  FAST_MODE_LABEL,
   formatDay,
   formatNet,
   formatOrdinal,
@@ -91,6 +92,15 @@ describe('formatPlayerCount and formatDay', () => {
 
   it('day of match', () => {
     expect(formatDay(3, 5)).toBe('Día 3 de 5');
+    expect(formatDay(3, 5, false)).toBe('Día 3 de 5');
+  });
+
+  it('quick match: "Sesión N de 5" instead of the day (H23)', () => {
+    expect(formatDay(4, 5, true)).toBe('Sesión 4 de 5');
+  });
+
+  it('quick match chip text, uppercased by the label style (H23)', () => {
+    expect(FAST_MODE_LABEL).toBe('Modo rápido');
   });
 });
 

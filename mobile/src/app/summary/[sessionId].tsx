@@ -32,7 +32,8 @@ import { useTheme } from '@/theme';
  * `AuraClose`, no vibration, no counting figures.
  *
  * Leaving (N2, N3): "Ver partida" goes to the Match detail (in quick mode, "Descubrir tema" opens
- * the next draw, H23). The question screen replaced itself with this one, so the system back
+ * the next draw, H23; after the last session, "Ver partida" again). A quick match also shows the
+ * "MODO RÁPIDO" chip and "Sesión N de 5" (H23). The question screen replaced itself with this one, so the system back
  * button and the iOS swipe also land on the Match detail, never on the question. Hook point for
  * H18 and H19 (not built): the expulsion sheet and the match end open on top of the Match
  * detail, after this summary, in that order (N3).
@@ -55,15 +56,17 @@ export default function DaySummaryScreen() {
 
   if (state.status === 'ready') {
     const { summary } = state;
-    const action = getSummaryAction(summary.mode);
+    const action = getSummaryAction(summary.mode, summary.isFinalDay);
+    const fastMode = summary.mode === 'quick';
     return (
       <Screen
         header={
           <MatchDetailHeader
             content={{
-              dayText: formatDay(summary.day, summary.totalDays),
+              dayText: formatDay(summary.day, summary.totalDays, fastMode),
               title: summary.matchTitle,
               subtitle: DAY_DONE_TEXT,
+              fastMode,
             }}
           />
         }

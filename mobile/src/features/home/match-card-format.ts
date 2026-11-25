@@ -72,9 +72,16 @@ export function formatPlayerCount(count: number): string {
   return count === 1 ? '1 jugador' : `${count} jugadores`;
 }
 
-export function formatDay(day: number, totalDays: number): string {
-  return `Día ${day} de ${totalDays}`;
+/**
+ * Step of the match: "Día 3 de 5"; in the admin quick mode (H23, PO 23/11/2026) the sessions
+ * do not follow days, so "Sesión 3 de 5". The number always comes from the server.
+ */
+export function formatDay(day: number, totalDays: number, fastMode = false): string {
+  return fastMode ? `Sesión ${day} de ${totalDays}` : `Día ${day} de ${totalDays}`;
 }
+
+/** H23: chip of a quick match (neutral `surface-2`, `label` uppercases it: "MODO RÁPIDO"). */
+export const FAST_MODE_LABEL = 'Modo rápido';
 
 /**
  * Accessible label for the gray block (provisional format), e.g.

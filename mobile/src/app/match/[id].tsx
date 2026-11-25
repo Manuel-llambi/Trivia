@@ -141,6 +141,7 @@ export default function MatchDetailScreen() {
           onWindowExpired={onWindowExpired}
           onViewRanking={showRanking}
           onPlaySession={() => playSession(state.detail)}
+          onDiscoverTopic={() => router.push({ pathname: '/topic/[matchId]', params: { matchId: id } })}
           scrollRef={scrollRef}
         />
         {/* "Ver ranking", the veil or the system back button: the ranking of this screen. */}
@@ -185,6 +186,8 @@ type ReadyMatchDetailProps = {
   onWindowExpired: () => void;
   onViewRanking: () => void;
   onPlaySession: () => void;
+  /** H23: "Descubrir tema" of a quick match whose next session is ready. */
+  onDiscoverTopic: () => void;
   scrollRef: RefObject<ScrollViewInstance | null>;
 };
 
@@ -197,11 +200,12 @@ function ReadyMatchDetail({
   onWindowExpired,
   onViewRanking,
   onPlaySession,
+  onDiscoverTopic,
   scrollRef,
 }: ReadyMatchDetailProps) {
   // While the window is open the subtitle counts down; at 0 the server decides the close.
   const remainingMs = useCountdown(detail.closesAt, detail.windowStatus === 'open' ? onWindowExpired : undefined);
-  const action = getBottomAction(detail.windowStatus, detail.myStatus);
+  const action = getBottomAction(detail.windowStatus, detail.myStatus, detail.fastMode === true && detail.nextSessionReady === true);
 
   const footer =
     action === 'play' || action === 'resume' ? (
@@ -210,6 +214,9 @@ function ReadyMatchDetail({
       <Button label="Jugar la sesión" variant="brand" onPress={onPlaySession} />
     ) : action === 'view-ranking' ? (
       <Button label="Ver ranking" variant="neutral" onPress={onViewRanking} />
+    ) : action === 'discover-topic' ? (
+      // H23: quick match, session just played: straight to the next draw (H6), no waiting.
+      <Button label="Descubrir tema" variant="brand" onPress={onDiscoverTopic} />
     ) : undefined;
 
   return (
@@ -218,9 +225,10 @@ function ReadyMatchDetail({
         <MatchDetailHeader
           onBack={onBack}
           content={{
-            dayText: formatDay(detail.day, detail.totalDays),
+            dayText: formatDay(detail.day, detail.totalDays, detail.fastMode),
             title: detail.title,
             subtitle: formatHeaderSubtitle(detail.playerCount, detail.windowStatus, remainingMs),
+            fastMode: detail.fastMode,
           }}
         />
       }

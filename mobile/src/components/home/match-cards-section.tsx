@@ -29,10 +29,19 @@ type MatchCardsSectionProps = {
   onWindowExpired: () => void;
   /** Opens the Match detail (H4): "Jugar", "Ver ranking" and the compact played card. */
   onOpenMatch: (matchId: string) => void;
+  /** H23: "Descubrir tema" of a played quick match opens the draw of its next session (H6). */
+  onDiscoverTopic: (matchId: string) => void;
 };
 
 /** Home list of match cards for the selected tab, with the DS "Carga y error" states. */
-export function MatchCardsSection({ state, tab, onRetry, onWindowExpired, onOpenMatch }: MatchCardsSectionProps) {
+export function MatchCardsSection({
+  state,
+  tab,
+  onRetry,
+  onWindowExpired,
+  onOpenMatch,
+  onDiscoverTopic,
+}: MatchCardsSectionProps) {
   const { colors, space, typography } = useTheme();
 
   if (state.status === 'loading') return <MatchCardSkeleton />;
@@ -59,7 +68,13 @@ export function MatchCardsSection({ state, tab, onRetry, onWindowExpired, onOpen
           )}
           <View style={{ gap: space['space-4'] }}>
             {content.playedToday.map((card) => (
-              <CountdownPlayedMatchCard key={card.id} card={card} onSessionOpened={onWindowExpired} onOpen={onOpenMatch} />
+              <CountdownPlayedMatchCard
+                key={card.id}
+                card={card}
+                onSessionOpened={onWindowExpired}
+                onOpen={onOpenMatch}
+                onDiscoverTopic={onDiscoverTopic}
+              />
             ))}
           </View>
         </View>
@@ -88,16 +103,26 @@ function CountdownPlayedMatchCard({
   card,
   onSessionOpened,
   onOpen,
+  onDiscoverTopic,
 }: {
   card: PlayedTodayCardData;
   onSessionOpened: () => void;
   onOpen: (matchId: string) => void;
+  onDiscoverTopic: (matchId: string) => void;
 }) {
   // Ticks every second so "Abre en ..." stays current; at 0 the server says it is playable again.
-  const remainingMs = useCountdown(card.nextSessionOpensAt, onSessionOpened);
+  // A quick match (H23) has no opening to wait for, so it never asks again on its own.
+  const remainingMs = useCountdown(card.nextSessionOpensAt, card.fastMode ? undefined : onSessionOpened);
   const nowMs = Date.parse(card.nextSessionOpensAt) - remainingMs;
-  // The whole card opens the Match detail (H4).
-  return <PlayedMatchCard card={card} nowMs={nowMs} onPress={() => onOpen(card.id)} />;
+  // The whole card opens the Match detail (H4); a quick one also draws its next topic (H23).
+  return (
+    <PlayedMatchCard
+      card={card}
+      nowMs={nowMs}
+      onPress={() => onOpen(card.id)}
+      onDiscoverTopic={() => onDiscoverTopic(card.id)}
+    />
+  );
 }
 
 /** Skeleton with the card's shape: `surface-2` blocks, no spinner and no figures. */

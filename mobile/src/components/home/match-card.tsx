@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { AvatarStack } from '@/components/ds/avatar-stack';
 import { Button } from '@/components/ds/button';
 import { Chip } from '@/components/ds/chip';
+import { FastModeChip } from '@/components/fast-mode/fast-mode-chip';
 import { MissedSessionNotice } from '@/components/home/missed-session-notice';
 import {
   buildResultA11yLabel,
@@ -57,16 +58,20 @@ export function MatchCard({ card, remainingMs, onPlay, onViewRanking }: MatchCar
         Platform.OS === 'android' ? { elevation: SOFT_ELEVATION } : shadows['shadow-soft'],
       ]}>
       <View style={[styles.row, { gap: space['space-3'] }]}>
-        {isOut ? (
-          <Chip label="Fuera de la partida" tone="neutral" />
-        ) : card.status === 'closed' ? (
-          <Chip label="Cerrada" tone="forest" />
-        ) : (
-          // No live region: the countdown is read on focus, never announced every second.
-          <Chip label={`Vence en ${countdown}`} tone="coral" />
-        )}
-        <Text style={[typography['body-sm'], { color: colors['text-muted'] }]}>
-          {formatDay(card.day, card.totalDays)}
+        {/* Wraps under the status chip on narrow screens when "MODO RÁPIDO" is added (H23). */}
+        <View style={[styles.chips, { gap: space['space-2'] }]}>
+          {isOut ? (
+            <Chip label="Fuera de la partida" tone="neutral" />
+          ) : card.status === 'closed' ? (
+            <Chip label="Cerrada" tone="forest" />
+          ) : (
+            // No live region: the countdown is read on focus, never announced every second.
+            <Chip label={`Vence en ${countdown}`} tone="coral" />
+          )}
+          {card.fastMode && <FastModeChip />}
+        </View>
+        <Text style={[typography['body-sm'], styles.tabular, { color: colors['text-muted'] }]}>
+          {formatDay(card.day, card.totalDays, card.fastMode)}
         </Text>
       </View>
 
@@ -132,6 +137,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   titleColumn: {
+    flexShrink: 1,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     flexShrink: 1,
   },
   positionColumn: {

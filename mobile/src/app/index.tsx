@@ -60,6 +60,7 @@ export default function Index() {
           onRetry={matchCards.retry}
           onWindowExpired={matchCards.refresh}
           onOpenMatch={(id) => router.push({ pathname: '/match/[id]', params: { id } })}
+          onDiscoverTopic={(matchId) => router.push({ pathname: '/topic/[matchId]', params: { matchId } })}
         />
       </ScrollView>
     </View>

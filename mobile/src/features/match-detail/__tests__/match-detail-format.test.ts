@@ -133,6 +133,18 @@ describe('getBottomAction', () => {
     expect(getBottomAction('open', 'out')).toBe('none');
     expect(getBottomAction('closed', 'out')).toBe('none');
   });
+
+  it('quick match with the next session ready: "Descubrir tema" after playing (H23)', () => {
+    expect(getBottomAction('open', 'played-today', true)).toBe('discover-topic');
+    expect(getBottomAction('closed', 'played-today', true)).toBe('discover-topic');
+  });
+
+  it('quick match without a next session, or not played yet: the usual buttons (H23)', () => {
+    expect(getBottomAction('open', 'played-today', false)).toBe('none');
+    expect(getBottomAction('open', 'to-play', true)).toBe('play');
+    expect(getBottomAction('open', 'in-session', true)).toBe('resume');
+    expect(getBottomAction('open', 'out', true)).toBe('none');
+  });
 });
 
 describe('resuming an open session (H16)', () => {

@@ -66,7 +66,7 @@ export function buildMyStandingA11yLabel(position: number, net: number): string 
   return `Tu puesto: ${formatOrdinal(position)}, ${result}`;
 }
 
-export type BottomAction = 'play' | 'resume' | 'view-ranking' | 'none';
+export type BottomAction = 'play' | 'resume' | 'view-ranking' | 'discover-topic' | 'none';
 
 /**
  * Button at the foot of the screen, from server flags:
@@ -74,9 +74,16 @@ export type BottomAction = 'play' | 'resume' | 'view-ranking' | 'none';
  * - session started and still open (H16): the same button goes back into it (`resume`);
  * - window closed without having played: `neutral` "Ver ranking" (R6);
  * - played today, out of the match, or a started session whose window closed (the missing
- *   questions count as wrong, so it counts as played): no button (the ranking stays visible).
+ *   questions count as wrong, so it counts as played): no button (the ranking stays visible);
+ * - quick match (H23) whose session was just played and whose next one the server reports
+ *   ready: `brand` "Descubrir tema" to the next draw, instead of waiting for the next opening.
  */
-export function getBottomAction(windowStatus: WindowStatus, myStatus: MyMatchStatus): BottomAction {
+export function getBottomAction(
+  windowStatus: WindowStatus,
+  myStatus: MyMatchStatus,
+  fastNextSessionReady = false,
+): BottomAction {
+  if (myStatus === 'played-today' && fastNextSessionReady) return 'discover-topic';
   if (myStatus === 'in-session') return windowStatus === 'open' ? 'resume' : 'none';
   if (myStatus !== 'to-play') return 'none';
   return windowStatus === 'open' ? 'play' : 'view-ranking';

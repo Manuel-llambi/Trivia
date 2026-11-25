@@ -116,9 +116,16 @@ export function showsFinalDayNotice(summary: Pick<DaySummary, 'isFinalDay'>): bo
   return summary.isFinalDay;
 }
 
-/** The single `brand` action (N2): "Ver partida" to the Match detail, or "Descubrir tema" in quick mode (H23). */
+/**
+ * The single `brand` action (N2): "Ver partida" to the Match detail, or "Descubrir tema" in quick
+ * mode (H23) while a next session remains.
+ */
 export type SummaryAction = { label: 'Ver partida'; target: 'match' } | { label: 'Descubrir tema'; target: 'topic' };
 
-export function getSummaryAction(mode: MatchMode): SummaryAction {
-  return mode === 'quick' ? { label: 'Descubrir tema', target: 'topic' } : { label: 'Ver partida', target: 'match' };
+export function getSummaryAction(mode: MatchMode, isFinalDay = false): SummaryAction {
+  // Quick mode after the last session: no next topic, so back to the Match detail, where the
+  // match end opens once everyone finished (H19; provisional, the map does not cover it).
+  return mode === 'quick' && !isFinalDay
+    ? { label: 'Descubrir tema', target: 'topic' }
+    : { label: 'Ver partida', target: 'match' };
 }

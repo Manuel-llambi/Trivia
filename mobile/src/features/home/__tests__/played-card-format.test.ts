@@ -73,6 +73,12 @@ describe('formatPlayedSummary', () => {
       'Vas 2º · 11 aciertos · Abre mañana 00:00',
     );
   });
+
+  it('quick match: no opening to wait for (H23)', () => {
+    expect(formatPlayedSummary({ kind: 'ranked', position: 2 }, 20, iso(2026, 10, 24, 0, 0), NOW, true)).toBe(
+      'Vas 2º · 20 aciertos',
+    );
+  });
 });
 
 describe('buildPlayedCardA11yLabel', () => {
@@ -80,5 +86,19 @@ describe('buildPlayedCardA11yLabel', () => {
     expect(
       buildPlayedCardA11yLabel('Los del laburo', 'Día 2 de 5', { kind: 'ranked', position: 2 }, 11, iso(2026, 10, 24, 0, 0), NOW),
     ).toBe('Los del laburo, jugada hoy, Día 2 de 5. Vas 2º, 11 aciertos, Abre mañana 00:00');
+  });
+
+  it('quick match: says so and drops the opening (H23)', () => {
+    expect(
+      buildPlayedCardA11yLabel(
+        'Trivia de los viernes',
+        'Sesión 3 de 5',
+        { kind: 'ranked', position: 2 },
+        20,
+        iso(2026, 10, 24, 0, 0),
+        NOW,
+        true,
+      ),
+    ).toBe('Trivia de los viernes, jugada hoy, modo rápido, Sesión 3 de 5. Vas 2º, 20 aciertos');
   });
 });

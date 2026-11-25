@@ -1,3 +1,5 @@
+import { isMockFastMode, mockFastNextSession, mockFastSessionIdFor } from '@/features/fast-mode/mock-fast-mode';
+
 import { recordSessionOpened } from './mock-session-registry';
 import type { SessionStartSource, StartSessionRequest, StartSessionResult } from './session-start-source';
 
@@ -65,7 +67,10 @@ export function createMockSessionStartSource({
       return { status: 'insufficient-pulsos', matchId, availablePulsos: bag };
     }
     const available = scenario === 'insufficient-pulsos' ? bag : 62;
-    const sessionId = mockSessionIdFor(matchId);
+    // Quick mode (H23): a new session per session number, right after the previous one.
+    const sessionId = isMockFastMode(matchId)
+      ? mockFastSessionIdFor(matchId, mockFastNextSession(matchId))
+      : mockSessionIdFor(matchId);
     recordSessionOpened(matchId, sessionId);
     return {
       status: 'started',
