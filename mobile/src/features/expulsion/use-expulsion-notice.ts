@@ -8,6 +8,8 @@ import type { ExpulsionNotice, ExpulsionSource } from './expulsion-source';
  * out) and again whenever `checkToken` changes (each new Match detail response). A failed
  * request shows nothing: the Match detail already shows the out state and the next response
  * asks again (provisional). `dismiss` hides the sheet and tells the server it was seen.
+ * `settled` is true once the answer for the current `checkToken` arrived (or nothing is asked),
+ * so the Match detail knows the sheet goes first before opening the end of match (H19, N3).
  */
 export function useExpulsionNotice(
   source: ExpulsionSource,
@@ -16,6 +18,7 @@ export function useExpulsionNotice(
   checkToken: unknown,
 ) {
   const [notice, setNotice] = useState<ExpulsionNotice | null>(null);
+  const [answeredToken, setAnsweredToken] = useState<unknown>(undefined);
 
   useEffect(() => {
     if (!shouldCheck) return;
@@ -23,9 +26,13 @@ export function useExpulsionNotice(
     source
       .getPendingExpulsion(matchId)
       .then((pending) => {
-        if (active) setNotice(pending);
+        if (!active) return;
+        setNotice(pending);
+        setAnsweredToken(checkToken);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) setAnsweredToken(checkToken);
+      });
     return () => {
       active = false;
     };
@@ -38,5 +45,6 @@ export function useExpulsionNotice(
     source.markExpulsionSeen(matchId).catch(() => undefined);
   }, [source, matchId]);
 
-  return { notice, dismiss };
+  const settled = !shouldCheck || answeredToken === checkToken;
+  return { notice, dismiss, settled };
 }

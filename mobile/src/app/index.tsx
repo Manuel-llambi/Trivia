@@ -12,6 +12,8 @@ import { mockHomeHeaderSource } from '@/features/home/mock-home-header-source';
 import { mockMatchCardsSource } from '@/features/home/mock-match-cards-source';
 import { useHomeHeader } from '@/features/home/use-home-header';
 import { useMatchCards } from '@/features/home/use-match-cards';
+import { mockMatchEndSource } from '@/features/match-end/mock-match-end-source';
+import { usePendingMatchEnds } from '@/features/match-end/use-pending-match-ends';
 import { useTheme } from '@/theme';
 
 /** Home (Inicio). Container: wires the data ports to the render-only header, tabs and cards. */
@@ -24,13 +26,19 @@ export default function Index() {
 
   // Coming back from a match: the server may now report it out (H18), played or closed, so the
   // cards reload silently (not on the first focus, which the initial load already covers).
+  // End of match (H19): a resolved match the player has not seen opens on the next opening and
+  // each time the home comes back into view (one at a time; "Continuar" walks the queue).
+  const openMatchEnd = usePendingMatchEnds(mockMatchEndSource, (matchId) =>
+    router.push({ pathname: '/match-end/[matchId]', params: { matchId } }),
+  );
   const { refresh } = matchCards;
   const focusedBefore = useRef(false);
   useFocusEffect(
     useCallback(() => {
       if (focusedBefore.current) refresh();
       focusedBefore.current = true;
-    }, [refresh]),
+      openMatchEnd();
+    }, [refresh, openMatchEnd]),
   );
 
   return (

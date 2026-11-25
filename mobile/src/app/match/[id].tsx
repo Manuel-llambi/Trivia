@@ -1,6 +1,6 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -34,6 +34,8 @@ import {
 } from '@/features/match-detail/match-detail-tabs';
 import { mockMatchDetailSource } from '@/features/match-detail/mock-match-detail-source';
 import { mockMatchHistorySource } from '@/features/match-detail/mock-match-history-source';
+import { mockMatchEndSource } from '@/features/match-end/mock-match-end-source';
+import { usePendingMatchEnds } from '@/features/match-end/use-pending-match-ends';
 import { useMatchDetail } from '@/features/match-detail/use-match-detail';
 import { useMatchHistory } from '@/features/match-detail/use-match-history';
 import { useTheme } from '@/theme';
@@ -48,6 +50,10 @@ import { useTheme } from '@/theme';
  * it), the sheet opens over this screen; after the Day summary its "Ver partida" lands here, so
  * the order is summary, then sheet (N3). Closing it shows the Ranking tab from the top and
  * marks it as seen.
+ *
+ * End of match (H19, N3): once this screen has its data and no expulsion sheet is pending or
+ * open, a resolved match opens its end screen on top (after the Day summary of the last day, or
+ * after closing the sheet). Its "Continuar" goes home.
  */
 export default function MatchDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -59,6 +65,17 @@ export default function MatchDetailScreen() {
   const [tab, setTab] = useState<MatchDetailTab>(DEFAULT_MATCH_DETAIL_TAB);
   const readyDetail = state.status === 'ready' ? state.detail : null;
   const expulsion = useExpulsionNotice(mockExpulsionSource, id, readyDetail?.myStatus === 'out', readyDetail);
+  const openMatchEnd = usePendingMatchEnds(mockMatchEndSource, (matchId) =>
+    router.push({ pathname: '/match-end/[matchId]', params: { matchId } }),
+  );
+  const sheetOpen = expulsion.notice !== null;
+  // Only while this screen is in view, so a refresh behind the end screen never opens it twice.
+  const focused = useIsFocused();
+  // Asked again with each Match detail response (focus refresh) and when the sheet closes.
+  useEffect(() => {
+    if (!focused || !readyDetail || !expulsion.settled || sheetOpen) return;
+    openMatchEnd(id);
+  }, [focused, readyDetail, expulsion.settled, sheetOpen, openMatchEnd, id]);
 
   const history =
     historyState.status === 'ready' ? (
