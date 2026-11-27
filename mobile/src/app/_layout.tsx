@@ -6,23 +6,44 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { mockSessionSource } from '@/features/auth/mock-session-source';
+import { useSessionGate } from '@/features/auth/use-session-gate';
 import { ThemeProvider, useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
 
-function ThemedStack() {
+/**
+ * Two guarded groups: the game needs a session, the welcome screen (and later the rest of the
+ * sign-up / sign-in flow) is only for players without one. Each group's first screen becomes the
+ * root of the stack, so the Android back button closes the app from there.
+ */
+function ThemedStack({ signedIn }: { signedIn: boolean }) {
   const { colors, scheme } = useTheme();
   return (
     <>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="match/[id]" />
+          <Stack.Screen name="topic/[matchId]" />
+          <Stack.Screen name="session/[sessionId]" />
+          <Stack.Screen name="summary/[sessionId]" />
+          <Stack.Screen name="match-end/[matchId]" />
+        </Stack.Protected>
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="welcome" />
+        </Stack.Protected>
+      </Stack>
     </>
   );
 }
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Urbanist_800ExtraBold, Nunito_600SemiBold });
-  const ready = fontsLoaded || fontError !== null;
+  const session = useSessionGate(mockSessionSource);
+  // The splash stays until the session is known too, so the welcome screen never flashes (H13).
+  const ready = (fontsLoaded || fontError !== null) && session.status === 'ready';
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
@@ -32,7 +53,7 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider>
-      <ThemedStack />
+      <ThemedStack signedIn={session.signedIn} />
     </ThemeProvider>
   );
 }
