@@ -14,8 +14,8 @@
 - `Referencias-y-definiciones/Pantalla-UI/Match Detail/Ranking.png` — única referencia del Detalle de partida: encabezado `forest` con volver, chip "DÍA 3 DE 5", tarjeta "Tu puesto 3º", control segmentado "Ranking" / "Historial" (pestaña activa en blanco `surface` sobre pista `surface-2`; "Historial" inactiva en `text-muted`), etiqueta "POSICIONES ACTUALES" y filas de ranking. Solo muestra la pestaña Ranking; **no hay imagen de Historial**. Texto "Jugar la sesion" con error de tipeo.
 - `Trivia_DS_completo.md` — secciones de plantillas (Detalle de partida), "Voz y contenido", "Carga y error", color, tokens.
 - `App de trivia diseño del MVP.md` — línea de flujo paso 2 y "Faltan en las referencias".
-- `docs/03-component-maps/component-map-H17.md` — filas etiqueta/valor del resumen del día y decisión del neto con "ganar la sesión" pendiente.
-- `docs/03-component-maps/component-map-H22.md` — día no jugado ("No jugó N días").
+- `docs/partida-activa/03-component-maps/component-map-H17.md` — filas etiqueta/valor del resumen del día y decisión del neto con "ganar la sesión" pendiente.
+- `docs/partida-activa/03-component-maps/component-map-H22.md` — día no jugado ("No jugó N días").
 - Animaciones y `cierre_light.png`: no aplican a esta historia.
 - Código: `mobile/src` no tiene ningún `Historial` ni control segmentado. Componentes verificados contra el DS, sin implementación todavía.
 

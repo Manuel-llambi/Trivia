@@ -4,7 +4,7 @@ Versión actualizada (noviembre 2026). Segundo sistema de diseño de la app de t
 
 ## Cambios de esta versión
 
-Resoluciones del 17 de noviembre de 2026 sobre el reporte de consistencia de las historias (`docs/03-component-maps/_consistency-report.md`):
+Resoluciones del 17 de noviembre de 2026 sobre el reporte de consistencia de las historias (`docs/partida-activa/03-component-maps/_consistency-report.md`):
 
 - Patrón nuevo "Carga y error" para toda la app: esqueletos `surface-2` sin spinner y un bloque `surface-2` con "Reintentar" (`neutral`), sin rojo.
 - Las vistas previas de pulsos ("Si acertás", total a cobrar, chip de disponibles, máximo de "Otro", doble por pregunta) salen del mismo módulo de reglas puras que usa el servidor.
@@ -75,7 +75,7 @@ Versión anterior (11 de noviembre de 2026):
 
 - Hablá en voseo rioplatense, en frases cortas: "Te toca hoy", "Elegí cuánta confianza ponés".
 - Decí "confianza", "aura" y "pulsos"; nunca "apostar" ni "monedas". Mostrá cada cambio con signo: `+3`, `-2`. "Apuesta" se usa solo como término interno en el documento de producto y en el código, nunca en pantalla. "Arriesgar pulsos" sí se usa en pantalla ("¿Cómo querés arriesgar?", "Elegí cuántos pulsos arriesgás").
-- Las pantallas de referencia tienen errores de tipeo que no se copian: escribí "¿Confiás en tu conocimiento?", "Arriesgá pulsos para ganar más, todo depende de qué tanto confiás en tu conocimiento", "¿Cómo querés arriesgar?", "Jugar la sesión" y "Vas 2º" (con `º`, no con "o").
+- Las pantallas de referencia tienen errores de tipeo que no se copian: escribí "¿Confiás en tu conocimiento?", "Arriesgá pulsos para ganar más, todo depende de qué tanto confiás en tu conocimiento", "¿Cómo querés arriesgar?", "Jugar la sesión", "Vas 2º" (con `º`, no con "o") y, en `crear-cuenta-nueva/0. Entrada@2x.png`, "¿Qué tanto confiás en tu conocimiento?" (no "Que tanto confias en tu conocimiento?").
 - Los títulos y descripciones de las tarjetas de tema siguen `Topic Reel/Al menos X expanded.png`, no `Default.png` ni `General expanded.png`: "Ganar la sesión" (no "Ganar sesión") con "Acertá más que el resto hoy. Paga ×5,4 con 6 jugadores." (multiplicador y cantidad de jugadores dinámicos), y "Acertar al menos X de las 7" (no "Ganar x de las 7 sesiones") con "Elegí cuántas preguntas creés que vas a acertar del tema de hoy." (no "Arriesgás a ganar x de las 7 sesiones de la tematica de hoy").
 - La píldora de monto libre se llama "Otro" en las dos variantes de `ConfidenceControl`: `Pregunta/Elegida.png` dice "Libre", no se copia.
 - La celda de pérdida de la confianza por pregunta tampoco se copia de la referencia: escribí "Si errás" (no "Si errás o vence"). Si vence el tiempo sin tocar "Responder", la pregunta cuenta como error con 0 pulsos.

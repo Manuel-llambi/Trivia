@@ -10,7 +10,7 @@ Carpeta del proyecto "Trivia confianza", alineada el 17 de noviembre de 2026. Es
 2. **App de trivia: diseño del MVP** (actualizado el 17 de noviembre de 2026): reglas de partida, economía de Pulsos, ganador y premios, flujo, la sección "Primer flujo a desarrollar: jugar una partida activa", arquitectura, casos borde y las decisiones resueltas ese día.
 3. **Trivia DS Suave** (`Trivia_DS_completo.md`): componentes, tokens y voz.
 
-También es consistente con `docs/02-historias/historias.md` (secciones "Decisiones tomadas (17/11/2026)" y "Preguntas para PO") y con la sección "Resoluciones (17/11/2026)" de `docs/03-component-maps/_consistency-report.md`.
+También es consistente con `docs/partida-activa/02-historias/historias.md` (secciones "Decisiones tomadas (17/11/2026)" y "Preguntas para PO") y con la sección "Resoluciones (17/11/2026)" de `docs/partida-activa/03-component-maps/_consistency-report.md`.
 
 Es un documento derivado: si contradice el documento del MVP, manda el MVP.
 

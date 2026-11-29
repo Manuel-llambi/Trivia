@@ -246,7 +246,7 @@ Las resoluciones del PO están en la sección "Resoluciones (17/11/2026)" al fin
 
 ## Resoluciones (17/11/2026)
 
-Decididas por el PO. Esta sección manda sobre los mapas de componentes (que no se editan): quien implemente lee el mapa y aplica estas resoluciones encima. Ya están volcadas en `Trivia_DS_completo.md`, `App de trivia diseño del MVP.md`, `docs/02-historias/historias.md` y `PRD - Trivia confianza MVP.md`.
+Decididas por el PO. Esta sección manda sobre los mapas de componentes (que no se editan): quien implemente lee el mapa y aplica estas resoluciones encima. Ya están volcadas en `Trivia_DS_completo.md`, `App de trivia diseño del MVP.md`, `docs/partida-activa/02-historias/historias.md` y `PRD - Trivia confianza MVP.md`.
 
 ### Conflictos
 
