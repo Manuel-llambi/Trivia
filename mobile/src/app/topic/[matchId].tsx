@@ -226,7 +226,7 @@ function Screen({ footer, children }: { footer?: ReactNode; children: ReactNode 
             Descubrí el tema de hoy
           </Text>
           <Text style={[typography.body, styles.center, { color: colors['text-muted'] }]}>
-            Un solo tema al azar para todos los jugadores de la partida.
+            Un solo tema al azar y 7 preguntas para todos los jugadores
           </Text>
         </View>
         {children}

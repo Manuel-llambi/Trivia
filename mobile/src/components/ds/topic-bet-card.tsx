@@ -65,13 +65,14 @@ export function TopicBetCard({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityState={{ expanded: open, disabled: locked }}
-        style={[styles.header, { padding: space['space-4'], gap: space['space-3'] }]}>
-        <View style={[styles.grow, { gap: space['space-1'] }]}>
-          <Text style={[typography.heading, { color: colors.text }]}>{title}</Text>
-          <Text style={[typography['body-sm'], styles.tabular, { color: colors['text-muted'] }]}>{description}</Text>
+        style={{ padding: space['space-4'], gap: space['space-1'] }}>
+        <View style={[styles.header, { gap: space['space-3'] }]}>
+          <Text style={[typography.heading, styles.grow, { color: colors.text }]}>{title}</Text>
+          <Chip label={stakeLabel} tone={hasStake ? 'brand' : 'neutral'} />
+          <ChevronDownIcon up={open} />
         </View>
-        <Chip label={stakeLabel} tone={hasStake ? 'brand' : 'neutral'} />
-        <ChevronDownIcon up={open} />
+        {/* Below the header row so it spans the full card width (PO, 2026-11-25). */}
+        <Text style={[typography['body-sm'], styles.tabular, { color: colors['text-muted'] }]}>{description}</Text>
       </Pressable>
       {open && (
         <>

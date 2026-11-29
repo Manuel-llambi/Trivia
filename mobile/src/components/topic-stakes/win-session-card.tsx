@@ -9,8 +9,8 @@ import {
   formatPreviewAnnouncement,
   formatStakeChip,
   formatTotal,
-  formatWinSessionDescription,
   selectionFromOther,
+  WIN_SESSION_DESCRIPTION,
   winSessionPreview,
   type StakeSelection,
 } from '@/features/topic-stakes/topic-stakes';
@@ -56,7 +56,7 @@ export function WinSessionCard({
   onSave,
 }: WinSessionCardProps) {
   const [otherOpen, setOtherOpen] = useState(false);
-  const description = formatWinSessionDescription(context);
+  const description = WIN_SESSION_DESCRIPTION;
   const stakeLabel = formatStakeChip(savedAmount);
   const preview = winSessionPreview(draft.amount, context);
   const pills = buildAmountPills({ presets, draft, max, onSelect, onOther: () => setOtherOpen(true) });

@@ -21,7 +21,6 @@ import {
   formatPreviewAnnouncement,
   formatStakeChip,
   formatTotal,
-  formatWinSessionDescription,
   INITIAL_STAKES_STATE,
   isOtherAvailable,
   isPresetAvailable,
@@ -36,6 +35,7 @@ import {
   selectionFromOther,
   toggleCard,
   winSessionMultiplier,
+  WIN_SESSION_DESCRIPTION,
   winSessionPreview,
   type StakesState,
 } from '../topic-stakes';
@@ -185,8 +185,7 @@ describe('copy', () => {
   });
 
   it('describes the card with the multiplier and the players', () => {
-    expect(formatWinSessionDescription(SIX)).toBe('Acertá más que el resto hoy. Paga ×5,4 con 6 jugadores.');
-    expect(formatWinSessionDescription(TWO)).toBe('Acertá más que el resto hoy. Paga ×1,8 con 2 jugadores.');
+    expect(WIN_SESSION_DESCRIPTION).toBe('Vas a ser el que más preguntas va a acertar de la sesión (7 preguntas)');
   });
 
   it('uses the singular for 1 pulso', () => {

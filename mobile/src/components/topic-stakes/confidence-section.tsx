@@ -93,7 +93,8 @@ function SectionBody({
 
   return (
     <>
-      <Chip label={formatAvailable(available)} />
+      {/* `brand` instead of the DS `surface-2`, to stand out (PO, 2026-11-25). */}
+      <Chip label={formatAvailable(available)} tone="brand" />
       <View style={{ gap: space['space-3'] }}>
         <Text style={[typography['body-sm'], { color: colors['text-muted'] }]}>¿Cómo querés arriesgar?</Text>
         <WinSessionCard

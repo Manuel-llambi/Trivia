@@ -241,11 +241,8 @@ export function formatMultiplier(multiplier: Hundredths): string {
   return decimals ? `×${whole},${decimals}` : `×${whole}`;
 }
 
-/** "Acertá más que el resto hoy. Paga ×5,4 con 6 jugadores." */
-export function formatWinSessionDescription(context: WinSessionContext): string {
-  const players = context.standingAtOpen === 1 ? '1 jugador' : `${context.standingAtOpen} jugadores`;
-  return `Acertá más que el resto hoy. Paga ${formatMultiplier(winSessionMultiplier(context))} con ${players}.`;
-}
+/** Description of "Ganar la sesión". The multiplier is left out for now (PO, 2026-11-25). */
+export const WIN_SESSION_DESCRIPTION = 'Vas a ser el que más preguntas va a acertar de la sesión (7 preguntas)';
 
 /** Gain with its sign: "+22 pulsos", "+1 pulso". */
 export function formatGain(gain: number): string {
