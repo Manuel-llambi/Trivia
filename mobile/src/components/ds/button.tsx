@@ -65,7 +65,9 @@ export function Button({
 
   const spec = VARIANTS[variant];
   const lipColor = !disabled && spec.lip ? lips[spec.lip] : undefined;
-  const faceColor = disabled ? colors['surface-2'] : spec.face === 'transparent' ? 'transparent' : colors[spec.face];
+  // A disabled `ghost` (footer link) draws no `surface-2` box: muted text over transparent (C6).
+  const faceColor =
+    spec.face === 'transparent' ? 'transparent' : disabled ? colors['surface-2'] : colors[spec.face];
   const textColor = disabled ? colors['text-muted'] : colors[spec.text];
 
   const sink = (to: number) => {

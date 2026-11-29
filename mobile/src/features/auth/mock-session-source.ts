@@ -9,7 +9,7 @@ import type { InitialRoute, SessionSource } from './session-source';
  */
 export type MockSessionScenario = 'signed-in' | 'signed-out';
 
-export const MOCK_SESSION_SCENARIO: MockSessionScenario = 'signed-in';
+export const MOCK_SESSION_SCENARIO: MockSessionScenario = 'signed-out';
 
 const ROUTES: Record<MockSessionScenario, InitialRoute> = {
   'signed-in': 'home',

@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,10 +41,9 @@ export default function Welcome() {
               ¿Qué tanto confiás en tu conocimiento?
             </Text>
           </View>
-          {/* Destinations arrive with H2 (Crear cuenta) and H5 (Iniciar sesión). */}
           <View style={{ gap: space['space-3'] }}>
-            <Button label="Empezar" variant="brand" />
-            <Button label="Iniciar sesión" variant="neutral" />
+            <Button label="Empezar" variant="brand" onPress={() => router.push('/sign-up')} />
+            <Button label="Iniciar sesión" variant="neutral" onPress={() => router.push('/sign-in')} />
           </View>
         </View>
       </ScrollView>

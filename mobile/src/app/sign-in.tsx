@@ -1,0 +1,196 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef } from 'react';
+import { BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { ArrowLeftIcon } from '@/components/ds/arrow-left-icon';
+import { Button } from '@/components/ds/button';
+import { InlineNotice } from '@/components/ds/inline-notice';
+import { TextField, type TextFieldHandle } from '@/components/ds/text-field';
+import { SignInInfo } from '@/components/sign-in/sign-in-info';
+import { ConnectionError } from '@/components/sign-up/connection-error';
+import { SEND_CODE_LABEL } from '@/features/auth/email-has-account';
+import { mockSignInCodeSource } from '@/features/auth/mock-sign-in-code-source';
+import {
+  CREATE_ACCOUNT_LABEL,
+  NO_ACCOUNT_NOTICE,
+  parseSignInParams,
+  SESSION_CLOSED_NOTICE,
+  signInStatusNotice,
+  type SignInParams,
+} from '@/features/auth/sign-in-form';
+import { EMAIL_NOT_SENT_BODY, EMAIL_NOT_SENT_TITLE } from '@/features/auth/sign-up-code-request';
+import { useSignInCodeRequest } from '@/features/auth/use-sign-in-code-request';
+import { useSignInForm } from '@/features/auth/use-sign-in-form';
+import { useTheme } from '@/theme';
+
+/**
+ * Iniciar sesión (H5): mail validated for format when "Enviar código" is pressed, then sent
+ * normalized through the sign-in code port: loading, mail not sent and connection error, like
+ * Crear cuenta (H3). "No account" shows B2 (H6) in the status slot and turns the primary into
+ * "Crear cuenta"; the code screen is H7.
+ *
+ * Params: `email` prefills the mail (from A2, H4, or a closed session, H13); `reason=session-closed`
+ * (H13) shows the neutral "sesión cerrada" notice in place of the informative block (PO, C10).
+ * Coming back from the code screen (H11) keeps the mail because this screen stays mounted.
+ */
+export default function SignIn() {
+  const { colors, space, typography, scheme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const arrival = parseSignInParams(useLocalSearchParams<SignInParams>());
+  const form = useSignInForm(arrival.initialEmail);
+  const emailRef = useRef<TextFieldHandle>(null);
+
+  const codeRequest = useSignInCodeRequest(mockSignInCodeSource, {
+    onCodeSent: () => {
+      // H7 boundary: go to the code screen with the mail, without celebration (instant with
+      // reduced motion), and keep the send time to resume it (H13). Until H7 exists, the form
+      // is enabled again and stays as typed.
+    },
+    onNoAccount: (email) => {
+      // B2 (H6): shown at once, no transition, no vibration, no focus move (C16, C17).
+      form.markNoAccount(email);
+    },
+  });
+  const sending = codeRequest.state.sending;
+  const eventNotice = codeRequest.state.eventNotice;
+  /** B2 (H6): normalized mail the server reported as having no account, or `null`. */
+  const noAccountEmail = form.noAccount;
+  const showsNoAccount = noAccountEmail !== null;
+  const statusNotice = signInStatusNotice({ sessionClosed: arrival.sessionClosed, noAccount: noAccountEmail });
+
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/welcome');
+  };
+
+  // Android back works like "Volver" (to Entrada, even when this screen is the stack root, H13),
+  // and is ignored while sending: a mail already sent cannot be cancelled (C15).
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (sending) return true;
+      if (router.canGoBack()) return false;
+      router.replace('/welcome');
+      return true;
+    });
+    return () => subscription.remove();
+  }, [sending]);
+
+  const submit = () => {
+    if (sending) return;
+    const result = form.validate();
+    if (!result.valid) {
+      // C16: focus goes to the field with the error.
+      emailRef.current?.focus();
+      return;
+    }
+    codeRequest.request({ email: result.email });
+  };
+
+  // Crear cuenta (H2) keeps the typed mail (component map H5). Replace, so Volver on either form
+  // always lands on Entrada and the two forms never pile up.
+  const goToSignUp = () => {
+    router.replace(form.email ? { pathname: '/sign-up', params: { email: form.email } } : '/sign-up');
+  };
+
+  // B2 primary: Crear cuenta (H2) with the normalized mail prefilled and an empty nickname; no code
+  // is sent from here. Replace, so Volver on either form always lands on Entrada.
+  const goToSignUpFromNoAccount = () => {
+    if (noAccountEmail === null) return;
+    router.replace({ pathname: '/sign-up', params: { email: noAccountEmail } });
+  };
+
+  const primaryAction = showsNoAccount ? goToSignUpFromNoAccount : submit;
+
+  return (
+    <KeyboardAvoidingView behavior="padding" style={[styles.container, { backgroundColor: colors.bg }]}>
+      {/* iOS back swipe is disabled while sending, like every other way back (C15). */}
+      <Stack.Screen options={{ gestureEnabled: !sending }} />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <ScrollView
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          styles.scroll,
+          {
+            paddingHorizontal: space['space-5'],
+            paddingTop: insets.top + space['space-4'],
+            paddingBottom: insets.bottom + space['space-4'],
+            gap: space['space-6'],
+          },
+        ]}>
+        <Button label="Volver" variant="neutral" icon={<ArrowLeftIcon />} onPress={goBack} disabled={sending} />
+
+        <View style={{ gap: space['space-3'] }}>
+          <Text accessibilityRole="header" style={[typography['display-lg'], { color: colors.text }]}>
+            Volvé a jugar.
+          </Text>
+          <Text style={[typography.body, { color: colors['text-muted'] }]}>
+            Poné tu mail y te mandamos un código de 6 dígitos para entrar.
+          </Text>
+        </View>
+
+        {/* Mail and its single status slot (PO, C10): informative block, "sesión cerrada" or B2. */}
+        {/* Gap read from reference B (about 16 pt between the help text and the block). */}
+        <View style={{ gap: space['space-4'] }}>
+          <TextField
+            ref={emailRef}
+            label="Mail"
+            value={form.email}
+            onChangeText={form.setEmail}
+            placeholder="vos@mail.com"
+            helper="Usá el mail con el que creaste tu cuenta."
+            error={form.error}
+            editable={!sending}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="send"
+            onSubmitEditing={primaryAction}
+          />
+          {/* Neutral, no icon, no red: neither is the player's fault (C1, C2, C12). */}
+          {statusNotice === 'no-account' && <InlineNotice tone="neutral" body={NO_ACCOUNT_NOTICE} />}
+          {statusNotice === 'session-closed' && <InlineNotice tone="neutral" body={SESSION_CLOSED_NOTICE} />}
+          {statusNotice === 'info' && <SignInInfo />}
+        </View>
+
+        <View style={[styles.footer, { gap: space['space-3'] }]}>
+          {/* Event notice slot (C4): one at a time, right above "Enviar código". */}
+          {eventNotice === 'email-not-sent' && (
+            <InlineNotice tone="danger" title={EMAIL_NOT_SENT_TITLE} body={EMAIL_NOT_SENT_BODY} />
+          )}
+          {eventNotice === 'connection' && <ConnectionError onRetry={submit} />}
+          <View style={{ gap: space['space-2'] }}>
+            {/* The only `brand`: "Enviar código", or "Crear cuenta" in B2 (no request, never busy). */}
+            <Button
+              label={showsNoAccount ? CREATE_ACCOUNT_LABEL : SEND_CODE_LABEL}
+              variant="brand"
+              onPress={primaryAction}
+              busy={sending}
+            />
+            {/* Hidden in B2: it would repeat the primary (PO, C11). */}
+            {!showsNoAccount && (
+              <Button label={CREATE_ACCOUNT_LABEL} variant="ghost" onPress={goToSignUp} disabled={sending} />
+            )}
+          </View>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  scroll: {
+    flexGrow: 1,
+  },
+  // Anchored to the bottom like the reference; scrolls with the form when the keyboard is open.
+  footer: {
+    marginTop: 'auto',
+  },
+});
