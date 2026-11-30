@@ -190,3 +190,32 @@ export function statusAfterRejection(result: Exclude<VerifyCodeResult, { status:
 export function statusAfterEdit(): CodeStatus {
   return initialCodeStatus;
 }
+
+/**
+ * A new code was mailed (H10): back to Código (H7) from any status, with empty boxes and the server
+ * attempts restarted. A failed request keeps the status (and its boxes) as it was, so this is only
+ * called on success.
+ */
+export function statusAfterResend(): CodeStatus {
+  return initialCodeStatus;
+}
+
+/**
+ * Mode of `CodeInput` for the screen state. While a new code is requested the boxes are not
+ * editable (C15): a red screen stays red (`locked`, PO 30/11/2026) and the normal one keeps its look
+ * (`loading`). H9 and H12 add their statuses here as `locked`.
+ */
+export function codeInputMode({
+  verifying,
+  resending,
+  status,
+}: {
+  verifying: boolean;
+  resending: boolean;
+  status: CodeStatus;
+}): CodeInputMode {
+  const red = status.kind === 'mismatch';
+  if (resending) return red ? 'locked' : 'loading';
+  if (verifying) return 'loading';
+  return red ? 'error' : 'editing';
+}

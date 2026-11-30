@@ -63,3 +63,38 @@ describe('createMockVerifyCodeSource', () => {
     await expect(source.verifyCode(request('123456'))).resolves.toEqual({ status: 'signed-in' });
   });
 });
+
+describe('issueNewCode (H10)', () => {
+  const options = { delayMs: 0, fail: false, failFirstAttempts: 0 };
+
+  it('restarts the attempts after they were exhausted', async () => {
+    const source = createMockVerifyCodeSource({ ...options, startAttempts: 1 });
+    await expect(source.verifyCode(request('000000'))).resolves.toEqual({ status: 'attempts-exhausted' });
+    source.issueNewCode();
+    await expect(source.verifyCode(request('000000'))).resolves.toEqual({ status: 'mismatch', attemptsLeft: 4 });
+  });
+
+  it('voids the previous code: the next valid code signs in, the old one does not', async () => {
+    const source = createMockVerifyCodeSource(options);
+    source.issueNewCode();
+    await expect(source.verifyCode(request('123456'))).resolves.toEqual({ status: 'mismatch', attemptsLeft: 4 });
+    await expect(source.verifyCode(request('654321'))).resolves.toEqual({ status: 'signed-in' });
+  });
+
+  it('loops through the valid codes', async () => {
+    const source = createMockVerifyCodeSource(options);
+    source.issueNewCode();
+    source.issueNewCode();
+    await expect(source.verifyCode(request('123456'))).resolves.toEqual({ status: 'signed-in' });
+  });
+
+  it('applies the expired and exhausted scenarios to the first code only', async () => {
+    const expired = createMockVerifyCodeSource({ ...options, scenario: 'expired' });
+    expired.issueNewCode();
+    await expect(expired.verifyCode(request('654321'))).resolves.toEqual({ status: 'signed-in' });
+
+    const exhausted = createMockVerifyCodeSource({ ...options, scenario: 'attempts-exhausted' });
+    exhausted.issueNewCode();
+    await expect(exhausted.verifyCode(request('000000'))).resolves.toEqual({ status: 'mismatch', attemptsLeft: 4 });
+  });
+});

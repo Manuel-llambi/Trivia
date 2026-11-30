@@ -56,5 +56,10 @@ export function useVerifyCode(source: VerifyCodeSource, callbacks: Callbacks = {
     [source],
   );
 
-  return { state, verify };
+  /** A new code was asked (H10): the latest event notice replaces this one (C4). */
+  const clearConnectionError = useCallback(() => {
+    setState((current) => (current.connectionError ? { ...current, connectionError: false } : current));
+  }, []);
+
+  return { state, verify, clearConnectionError };
 }

@@ -14,6 +14,7 @@ import {
   attemptsLeftText,
   CHANGE_EMAIL_LABEL,
   CODE_TITLE,
+  codeInputMode,
   ENTER_LABEL,
   initialCodeStatus,
   isCodeComplete,
@@ -23,10 +24,15 @@ import {
   RESEND_LABEL,
   statusAfterEdit,
   statusAfterRejection,
+  statusAfterResend,
   type CodeParams,
   type CodeStatus,
 } from '@/features/auth/code-entry';
+import { mockResendCodeSource } from '@/features/auth/mock-resend-code-source';
 import { mockVerifyCodeSource } from '@/features/auth/mock-verify-code-source';
+import { RESEND_CONFIRMATION_MS, visibleEventNotice } from '@/features/auth/resend-code';
+import { EMAIL_NOT_SENT_BODY, EMAIL_NOT_SENT_TITLE } from '@/features/auth/sign-up-code-request';
+import { useResendCode } from '@/features/auth/use-resend-code';
 import { useResendCountdown } from '@/features/auth/use-resend-countdown';
 import { useVerifyCode } from '@/features/auth/use-verify-code';
 import { useTheme } from '@/theme';
@@ -45,8 +51,10 @@ import { useTheme } from '@/theme';
  * "Entrar" for "Pedir un código nuevo"; editing any digit goes back to the H7 look. Since "Entrar"
  * is gone while red, the same rejected code cannot be sent again without touching it.
  * Exhausted and expired codes (H9, H12) only unlock the boxes for now (PO, 30/11/2026).
- * Resending is H10 (both resend buttons have no action yet); "Cambiar mail" does the same as Volver
- * until H11.
+ * "Pedir otro código" and "Pedir un código nuevo" share one action (H10): while asking, everything
+ * is disabled (C15); a new code empties the boxes, focuses box 1, shows "Te mandamos otro código."
+ * for about 3 s and restarts the wait with the server time. A failure keeps the status and the boxes
+ * as they were and does not restart the wait. "Cambiar mail" does the same as Volver until H11.
  */
 export default function Code() {
   const { colors, space, typography, fontFamily, scheme } = useTheme();
@@ -56,7 +64,10 @@ export default function Code() {
   const [status, setStatus] = useState<CodeStatus>(initialCodeStatus);
   const codeInputRef = useRef<CodeInputHandle>(null);
   const mismatch = status.kind === 'mismatch' ? status : null;
-  const countdown = useResendCountdown(arrival.resendAvailableAt ?? 0);
+  // Server time from the route, then from each new code (H10). `expiresAt` is stored by H12 / H13.
+  const [resendAvailableAt, setResendAvailableAt] = useState(arrival.resendAvailableAt ?? 0);
+  const [confirmationUntil, setConfirmationUntil] = useState<number | null>(null);
+  const countdown = useResendCountdown(resendAvailableAt, confirmationUntil);
   const complete = isCodeComplete(code);
   const { signIn } = useAuthSession();
 
@@ -69,14 +80,35 @@ export default function Code() {
   });
   const verifying = verification.state.verifying;
 
-  // When a check ends without signing in, focus goes back to the boxes with the keyboard open (C16):
-  // the field is not editable while loading, so it may have lost it. Runs after the re-render that
-  // makes it editable again.
-  const wasVerifying = useRef(false);
+  // A new code was mailed (H10): back to Código (H7) with empty boxes and the restarted wait.
+  const clearAfterResend = useRef(false);
+  const resend = useResendCode(mockResendCodeSource, {
+    onSent: (result) => {
+      setResendAvailableAt(result.resendAvailableAt);
+      setConfirmationUntil(Date.now() + RESEND_CONFIRMATION_MS);
+      setStatus(statusAfterResend());
+      setCode('');
+      clearAfterResend.current = true;
+    },
+  });
+  const resending = resend.state.sending;
+  // One request at a time on the whole screen (C15).
+  const busy = verifying || resending;
+  const eventNotice = visibleEventNotice(verification.state.connectionError, resend.state.eventNotice);
+
+  // When a request ends without signing in, focus goes back to the boxes with the keyboard open
+  // (C16): the field is not editable while loading, so it may have lost it. After a new code the
+  // boxes are emptied and box 1 gets the focus. Runs after the re-render that makes the field
+  // editable again.
+  const wasBusy = useRef(false);
   useEffect(() => {
-    if (wasVerifying.current && !verifying) codeInputRef.current?.focus();
-    wasVerifying.current = verifying;
-  }, [verifying]);
+    if (wasBusy.current && !busy) {
+      if (clearAfterResend.current) codeInputRef.current?.clear();
+      else codeInputRef.current?.focus();
+      clearAfterResend.current = false;
+    }
+    wasBusy.current = busy;
+  }, [busy]);
 
   // Any edit clears the red and the notice: back to Código (H7) with "Entrar".
   const changeCode = (next: string) => {
@@ -85,8 +117,17 @@ export default function Code() {
   };
 
   const send = (digits: string) => {
-    if (!isCodeComplete(digits)) return;
+    if (busy || !isCodeComplete(digits)) return;
+    // The latest event notice replaces the previous one (C4); editing alone keeps it (as in H3).
+    resend.clearNotice();
     verification.verify({ email: arrival.email, code: digits, flow: arrival.flow });
+  };
+
+  // "Pedir otro código" and "Pedir un código nuevo" (H8; H9 and H12 reuse it).
+  const requestNewCode = () => {
+    if (busy) return;
+    verification.clearConnectionError();
+    resend.request({ email: arrival.email, flow: arrival.flow });
   };
 
   // Back to the form that asked for the code, which stays mounted under this screen and keeps what
@@ -97,15 +138,15 @@ export default function Code() {
     else router.replace(arrival.email ? { pathname: '/sign-in', params: { email: arrival.email } } : '/sign-in');
   };
 
-  // Android back works like "Volver" (also as the stack root) and is ignored while checking (C15).
-  // Registered once; the handler reads the latest values through a ref.
-  const backState = useRef({ verifying, goBack });
+  // Android back works like "Volver" (also as the stack root) and is ignored while checking or
+  // asking a new code (C15). Registered once; the handler reads the latest values through a ref.
+  const backState = useRef({ busy, goBack });
   useEffect(() => {
-    backState.current = { verifying, goBack };
+    backState.current = { busy, goBack };
   });
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (backState.current.verifying) return true;
+      if (backState.current.busy) return true;
       if (router.canGoBack()) return false;
       backState.current.goBack();
       return true;
@@ -115,8 +156,8 @@ export default function Code() {
 
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.container, { backgroundColor: colors.bg }]}>
-      {/* iOS back swipe is disabled while checking, like every other way back (C15). */}
-      <Stack.Screen options={{ gestureEnabled: !verifying }} />
+      {/* iOS back swipe is disabled while checking or asking, like every other way back (C15). */}
+      <Stack.Screen options={{ gestureEnabled: !busy }} />
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <ScrollView
         bounces={false}
@@ -131,13 +172,13 @@ export default function Code() {
           },
         ]}>
         <View style={styles.header}>
-          <Button label="Volver" variant="neutral" icon={<ArrowLeftIcon />} onPress={goBack} disabled={verifying} />
+          <Button label="Volver" variant="neutral" icon={<ArrowLeftIcon />} onPress={goBack} disabled={busy} />
           {/* Not shown while red: "Cambiar mail" moves to the footer (PO, 26/11/2026). */}
           {!mismatch && (
             // The ghost side padding is pulled back so the text lines up with the margin (reference C).
             <View style={{ marginRight: -space['space-6'] }}>
               {/* Same as Volver until H11 adds focus on the mail field (PO, 30/11/2026). */}
-              <Button label={CHANGE_EMAIL_LABEL} variant="ghost" underline onPress={goBack} disabled={verifying} />
+              <Button label={CHANGE_EMAIL_LABEL} variant="ghost" underline onPress={goBack} disabled={busy} />
             </View>
           )}
         </View>
@@ -162,13 +203,14 @@ export default function Code() {
             value={code}
             onChangeText={changeCode}
             onComplete={send}
-            mode={verifying ? 'loading' : mismatch ? 'error' : 'editing'}
+            mode={codeInputMode({ verifying, resending, status })}
             autoFocus
           />
           {/* Status notice slot (C4, C5): mismatch (H8); D2 (H9) and expired (H12) later. Never replaced
               by the connection notice, which goes above the button. */}
           {mismatch && <InlineNotice tone="danger" title={MISMATCH_TITLE} body={attemptsLeftText(mismatch.attemptsLeft)} />}
-          {/* Announced by `useResendCountdown` (C17), so it is not a live region. */}
+          {/* Wait or "Te mandamos otro código." (H10). Announced by `useResendCountdown` (C17), so it
+              is not a live region. */}
           {countdown.text !== null && (
             <Text style={[typography['body-sm'], { color: colors['text-muted'], fontVariant: ['tabular-nums'] }]}>
               {countdown.text}
@@ -177,14 +219,26 @@ export default function Code() {
         </View>
 
         <View style={[styles.footer, { gap: space['space-3'] }]}>
-          {/* Event notice slot (C4, C5) right above "Entrar": no red, no attempt spent, focus stays. */}
-          {verification.state.connectionError && <ConnectionError onRetry={() => send(code)} />}
+          {/* Event notice slot (C4, C5) right above the main button, one at a time: connection block
+              (no red, no attempt spent; "Reintentar" repeats what failed) or mail not sent (red, the
+              previous code still works). Focus stays. */}
+          {eventNotice === 'verify-connection' && <ConnectionError onRetry={() => send(code)} />}
+          {eventNotice === 'resend-connection' && <ConnectionError onRetry={requestNewCode} />}
+          {eventNotice === 'email-not-sent' && (
+            <InlineNotice tone="danger" title={EMAIL_NOT_SENT_TITLE} body={EMAIL_NOT_SENT_BODY} />
+          )}
           {mismatch ? (
             <View style={{ gap: space['space-2'] }}>
-              {/* The only `brand` while red; disabled while the wait runs. H10 gives it an action. */}
-              <Button label={REQUEST_NEW_CODE_LABEL} variant="brand" disabled={!countdown.canResend || verifying} />
+              {/* The only `brand` while red; disabled while the wait runs, busy while asking (H10). */}
+              <Button
+                label={REQUEST_NEW_CODE_LABEL}
+                variant="brand"
+                onPress={requestNewCode}
+                disabled={!countdown.canResend || verifying}
+                busy={resending}
+              />
               {/* Footer link, no underline (PO, C6); same as Volver until H11. */}
-              <Button label={CHANGE_EMAIL_LABEL} variant="ghost" onPress={goBack} disabled={verifying} />
+              <Button label={CHANGE_EMAIL_LABEL} variant="ghost" onPress={goBack} disabled={busy} />
             </View>
           ) : (
             <View style={{ gap: space['space-2'] }}>
@@ -193,11 +247,17 @@ export default function Code() {
                 label={ENTER_LABEL}
                 variant="brand"
                 onPress={() => send(code)}
-                disabled={!complete}
+                disabled={!complete || resending}
                 busy={verifying}
               />
-              {/* Disabled while the wait runs (H10 gives it an action) and while checking (C15). */}
-              <Button label={RESEND_LABEL} variant="ghost" disabled={!countdown.canResend || verifying} />
+              {/* Disabled while the wait runs and while checking (C15); busy while asking (H10). */}
+              <Button
+                label={RESEND_LABEL}
+                variant="ghost"
+                onPress={requestNewCode}
+                disabled={!countdown.canResend || verifying}
+                busy={resending}
+              />
             </View>
           )}
         </View>

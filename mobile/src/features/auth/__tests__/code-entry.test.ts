@@ -6,7 +6,9 @@ import {
   initialCodeStatus,
   statusAfterEdit,
   statusAfterRejection,
+  statusAfterResend,
   codeCellLook,
+  codeInputMode,
   codeRouteParams,
   failVerify,
   finishVerify,
@@ -196,5 +198,33 @@ describe('code status transitions', () => {
 
   it('editing a digit goes back to idle', () => {
     expect(statusAfterEdit()).toEqual({ kind: 'idle' });
+  });
+});
+
+describe('statusAfterResend', () => {
+  it('goes back to idle from a mismatch', () => {
+    expect(statusAfterResend()).toEqual({ kind: 'idle' });
+  });
+});
+
+describe('codeInputMode', () => {
+  const idle = { kind: 'idle' } as const;
+  const mismatch = { kind: 'mismatch', attemptsLeft: 3 } as const;
+
+  it('is editing at rest and error while red', () => {
+    expect(codeInputMode({ verifying: false, resending: false, status: idle })).toBe('editing');
+    expect(codeInputMode({ verifying: false, resending: false, status: mismatch })).toBe('error');
+  });
+
+  it('is loading while checking', () => {
+    expect(codeInputMode({ verifying: true, resending: false, status: idle })).toBe('loading');
+  });
+
+  it('keeps the normal look while resending from Código', () => {
+    expect(codeInputMode({ verifying: false, resending: true, status: idle })).toBe('loading');
+  });
+
+  it('stays red and not editable while resending from a mismatch', () => {
+    expect(codeInputMode({ verifying: false, resending: true, status: mismatch })).toBe('locked');
   });
 });

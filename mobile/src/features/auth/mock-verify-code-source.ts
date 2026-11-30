@@ -4,15 +4,20 @@ import type { VerifyCodeRequest, VerifyCodeResult, VerifyCodeSource } from './ve
  * Temporary mock adapter until Supabase Auth is connected (frontend-only phase). Tweak these
  * constants in Expo Go:
  * - MOCK_VERIFY_CODE_SCENARIO:
- *   'by-data' (default): MOCK_VALID_CODE signs in; any other code is a mismatch that spends one
+ *   'by-data' (default): the current code of MOCK_VALID_CODES signs in; any other code is a mismatch that spends one
  *   attempt, and the last attempt answers "attempts exhausted".
  *   'expired': every code answers "expired" (H12).
  *   'attempts-exhausted': every code answers "attempts exhausted" (D2, H9).
  * - MOCK_VERIFY_CODE_DELAY_MS: how long the boxes stay locked while checking.
  * - MOCK_VERIFY_CODE_FAIL: true to fail every check with a connection error.
  * - MOCK_VERIFY_CODE_FAIL_FIRST_ATTEMPTS: fail only the first N checks, so "Reintentar" works.
- * - MOCK_VERIFY_CODE_ATTEMPTS_LEFT: attempts the code starts with (at most 5). Set it to 2 to see
- *   "Te queda 1 intento." after one wrong code (H8).
+ * - MOCK_VERIFY_CODE_ATTEMPTS_LEFT: attempts the first code starts with (at most 5). Set it to 2 to
+ *   see "Te queda 1 intento." after one wrong code (H8).
+ *
+ * New code (H10): `issueNewCode()` plays the server mailing another code. The valid code moves to
+ * the next one of MOCK_VALID_CODES (123456 → 654321 → 123456 → …), so the previous code stops
+ * working; attempts go back to 5 and the scenario goes back to 'by-data' (so 'expired' and
+ * 'attempts-exhausted' only apply to the first code and D2 / expired can be left).
  *
  * The valid code and the attempt limit live only here, playing the server: the screen never sees
  * them. A connection failure does not spend an attempt.
@@ -20,7 +25,8 @@ import type { VerifyCodeRequest, VerifyCodeResult, VerifyCodeSource } from './ve
 export type MockVerifyCodeScenario = 'by-data' | 'expired' | 'attempts-exhausted';
 
 export const MOCK_VERIFY_CODE_SCENARIO: MockVerifyCodeScenario = 'by-data';
-export const MOCK_VALID_CODE = '123456';
+/** Valid code of the first mailed code, then of each new one, in a loop (H10). */
+export const MOCK_VALID_CODES: readonly string[] = ['123456', '654321'];
 export const MOCK_VERIFY_CODE_DELAY_MS = 800;
 export const MOCK_VERIFY_CODE_FAIL = false;
 export const MOCK_VERIFY_CODE_FAIL_FIRST_ATTEMPTS = 0;
@@ -47,7 +53,7 @@ export function resolveMockVerifyCode(request: VerifyCodeRequest, data: MockData
 
 type MockOptions = {
   scenario?: MockVerifyCodeScenario;
-  validCode?: string;
+  validCodes?: readonly string[];
   maxAttempts?: number;
   delayMs?: number;
   fail?: boolean;
@@ -56,19 +62,32 @@ type MockOptions = {
   startAttempts?: number;
 };
 
+/** The verify port plus the mock-only hook the resend mock calls when it mails a new code. */
+export type MockVerifyCodeSource = VerifyCodeSource & {
+  /** A new code was mailed: next valid code, attempts back to the limit, scenario 'by-data'. */
+  issueNewCode(): void;
+};
+
 export function createMockVerifyCodeSource({
-  scenario = MOCK_VERIFY_CODE_SCENARIO,
-  validCode = MOCK_VALID_CODE,
+  scenario: firstScenario = MOCK_VERIFY_CODE_SCENARIO,
+  validCodes = MOCK_VALID_CODES,
   maxAttempts = MOCK_MAX_ATTEMPTS,
   delayMs = MOCK_VERIFY_CODE_DELAY_MS,
   fail = MOCK_VERIFY_CODE_FAIL,
   failFirstAttempts = MOCK_VERIFY_CODE_FAIL_FIRST_ATTEMPTS,
   startAttempts = MOCK_VERIFY_CODE_ATTEMPTS_LEFT,
-}: MockOptions = {}): VerifyCodeSource {
+}: MockOptions = {}): MockVerifyCodeSource {
   let calls = 0;
   let attemptsLeft = Math.min(startAttempts, maxAttempts);
+  let scenario = firstScenario;
+  let codeIndex = 0;
 
   return {
+    issueNewCode: () => {
+      codeIndex += 1;
+      attemptsLeft = maxAttempts;
+      scenario = 'by-data';
+    },
     verifyCode: (request) => {
       calls += 1;
       const shouldFail = fail || calls <= failFirstAttempts;
@@ -78,6 +97,7 @@ export function createMockVerifyCodeSource({
             reject(new Error('Mock verify code connection failure'));
             return;
           }
+          const validCode = validCodes[codeIndex % validCodes.length];
           const result = resolveMockVerifyCode(request, { scenario, validCode, attemptsLeft });
           if (result.status === 'mismatch') attemptsLeft = result.attemptsLeft;
           else if (result.status === 'attempts-exhausted') attemptsLeft = 0;

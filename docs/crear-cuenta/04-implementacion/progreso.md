@@ -12,6 +12,7 @@ Fase solo frontend: datos simulados detrás de un puerto, sin Supabase.
 | H6 - Avisar que no hay cuenta con ese mail (B2) | hecha | Iniciar sesión `mobile/src/app/sign-in.tsx` | modificados `src/app/sign-in.tsx`, `src/features/auth/sign-in-form.ts`, `src/features/auth/use-sign-in-form.ts`, `src/features/auth/__tests__/sign-in.test.ts` | Ver detalle abajo. |
 | H7 - Ingresar el código de 6 dígitos y entrar | hecha (sin H8 a H13: avisos de código incorrecto, D2 y vencido, reenvío, "Cambiar mail" con foco y retomar Código) | Código `mobile/src/app/code.tsx` | `src/app/code.tsx`, `src/components/ds/code-input.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/verify-code-source.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/features/auth/use-verify-code.ts`, `src/features/auth/use-resend-countdown.ts`, `src/features/auth/auth-session.tsx`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts`; modificados `src/app/_layout.tsx`, `src/app/sign-up.tsx`, `src/app/sign-in.tsx`, `src/components/ds/button.tsx`, `src/features/auth/use-session-gate.ts` | Ver detalle abajo. |
 | H8 - Avisar que el código no coincide | hecha (sin acción de "Pedir un código nuevo", que es H10, ni foco de "Cambiar mail", que es H11) | Código `mobile/src/app/code.tsx` | modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/components/ds/inline-notice.tsx`, `src/components/ds/code-input.tsx`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts` | Ver detalle abajo. |
+| H10 - Pedir otro código | hecha (sin D2, que es H9, ni vencido, que es H12) | Código `mobile/src/app/code.tsx` | `src/features/auth/resend-code-source.ts`, `src/features/auth/resend-code.ts`, `src/features/auth/mock-resend-code-source.ts`, `src/features/auth/use-resend-code.ts`, `src/features/auth/__tests__/resend-code.test.ts`; modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/features/auth/use-resend-countdown.ts`, `src/features/auth/use-verify-code.ts`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts` | Ver detalle abajo. |
 
 ## H1: detalle (26/11/2026)
 
@@ -455,3 +456,81 @@ Constantes en `mobile/src/features/auth/mock-verify-code-source.ts` (además de 
 - `npx tsc --noEmit`: sin errores.
 - `npx expo lint`: sin errores ni advertencias.
 - `npx jest --runInBand`: 27 suites, 482 pruebas, todas pasan (8 nuevas: 6 en `code-entry.test.ts` y 2 en `verify-code.test.ts`).
+
+## H10: detalle (30/11/2026)
+
+### Cómo ver la pantalla
+
+Igual que H7: llegar a Código desde Crear cuenta o Iniciar sesión y esperar el minuto. El pedido pasa por el puerto nuevo `ResendCodeSource` (`resend-code-source.ts`) con el adaptador simulado `mock-resend-code-source.ts`. Es un puerto aparte de los de H3 y H5 porque Crear cuenta pediría el apodo y lo volvería a revisar, e Iniciar sesión respondería "sin cuenta" a un mail que se está registrando. Pide solo `{ email, flow }`; con Supabase real, el servidor tiene que recordar el apodo desde el primer envío.
+
+### Escenarios simulados
+
+Constantes en `mobile/src/features/auth/mock-resend-code-source.ts`:
+
+- `MOCK_RESEND_CODE_SCENARIO = 'sent'` (por defecto): manda un código nuevo (vigencia de 10 min y espera de 60 s, valores que el simulado solo repite).
+- `'email-not-sent'`: el servicio de mails falla siempre. El código anterior sigue valiendo con los intentos que tenía.
+- `MOCK_RESEND_CODE_FAIL = true`: todo pedido falla por conexión. `MOCK_RESEND_CODE_FAIL_FIRST_ATTEMPTS = 1`: falla solo el primero, así "Reintentar" funciona.
+- `MOCK_RESEND_CODE_DELAY_MS` (800): cuánto dura el cargando.
+
+En `mock-verify-code-source.ts`, `MOCK_VALID_CODE` pasó a ser `MOCK_VALID_CODES = ['123456', '654321']`. Cada reenvío exitoso llama a `issueNewCode()` del simulado de verificación, que:
+
+- **Rota el código válido** en bucle: 123456 → 654321 → 123456 → … Así se comprueba que el código anterior deja de valer (después del primer reenvío, `123456` da "no coincide" y `654321` entra).
+- Vuelve a 5 intentos.
+- Vuelve el escenario a `'by-data'`: `'expired'` y `'attempts-exhausted'` solo afectan al primer código, para que D2 y vencido tengan salida.
+
+Un reenvío fallido (mail no enviado o conexión) no llama a `issueNewCode()`.
+
+### Escenarios para probar a mano
+
+- Esperar el minuto y tocar "Pedir otro código": `busy` unos 800 ms con todo deshabilitado (volver, "Cambiar mail", casillas; volver de Android ignorado, gesto de iOS apagado). Después: casillas vacías, foco en la primera con el teclado abierto, "Te mandamos otro código." unos 3 s y "Podés pedir otro código en 1:00.".
+- Tras el reenvío: `123456` da "Te quedan 4 intentos."; `654321` entra.
+- `482190` y esperar el minuto: "Pedir un código nuevo". Mientras pide, las casillas siguen rojas y no editables; al terminar vuelve Código normal ("Cambiar mail" arriba y "Puede tardar un minuto.").
+- `'email-not-sent'`: aviso rojo "No pudimos mandarte el código" / "Probá de nuevo en unos minutos." encima del botón principal. "No coincide" y las casillas rojas se quedan, la espera no se reinicia y el botón queda habilitado. Editar dígitos no lo quita; el próximo pedido sí.
+- `MOCK_RESEND_CODE_FAIL_FIRST_ATTEMPTS = 1`: bloque "No pudimos conectarnos..." y "Reintentar" reenvía.
+- Un error de conexión al verificar seguido de un reenvío: el bloque viejo se va (el último aviso reemplaza al anterior).
+- Lector de pantalla: anuncia "Te mandamos otro código." y después la espera nueva.
+
+Probado en el teléfono por el usuario el 30/11/2026: funciona.
+
+### Qué hace
+
+- Una sola acción, `requestNewCode`, detrás de "Pedir otro código" (`ghost`, Código normal) y "Pedir un código nuevo" (`brand`, no coincide). El control tocado queda `busy` (sin spinner); "Entrar" se deshabilita.
+- Éxito: `statusAfterResend()` vuelve a `idle`, la nueva `resendAvailableAt` del servidor reemplaza la de la ruta, y `confirmationUntil` muestra la confirmación. Cuando termina el cargando, un efecto llama a `CodeInput.clear()` (vacía y enfoca la primera casilla); si el pedido no fue un reenvío exitoso, solo devuelve el foco.
+- Fallo: el estado de la pantalla y las casillas quedan como estaban; aparece el aviso de evento.
+- Aviso de evento único (C4, C5): `visibleEventNotice` elige entre conexión de la verificación, conexión del reenvío ("Reintentar" repite lo que falló) y mail no enviado. Empezar un pedido borra el aviso del otro (`clearConnectionError()` en `useVerifyCode`, `clearNotice()` en `useResendCode`).
+- `codeInputMode` en `code-entry.ts`: durante el reenvío, `loading` desde Código normal y `locked` desde "no coincide".
+- `useResendCountdown` acepta `confirmationUntil`: la línea muestra "Te mandamos otro código." mientras dura (`resendLineText`), la anuncia una vez y deja el anuncio de la espera nueva para cuando termina (C17).
+- Lógica pura en `resend-code.ts` (reutiliza `beginCodeRequest` / `failCodeRequest` y los textos de `sign-up-code-request.ts`), con pruebas.
+
+### Decisiones del PO (30/11/2026)
+
+- Una respuesta "todavía no" del servidor (espera sin terminar) queda fuera del MVP.
+- El anuncio al terminar la espera sigue sin texto (pendiente del PO).
+- Tras un reenvío exitoso el simulado cambia el código válido (rotación 123456 / 654321).
+- El aviso rojo de mail no enviado se queda al editar dígitos, como en H3.
+- Sin regla extra contra el límite de 30 mails por hora.
+- No se tocan los hooks de H3 y H5; la unificación es una tarea aparte.
+- Casillas durante el reenvío desde "no coincide": `locked` (rojas, no editables).
+
+### Desvíos del plan
+
+- `expiresAt` no se guarda en la pantalla: todavía no lo usa nadie (H12 y H13 lo van a guardar).
+- `issueNewCode()` también vuelve el escenario a `'by-data'` (no estaba en el plan).
+- La confirmación dura 3 s (`RESEND_CONFIRMATION_MS`), pero la línea se actualiza cada segundo, así que puede verse hasta 1 s más.
+- `send()` no hace nada si hay un pedido en curso.
+
+### Listo para H9
+
+H9 solo tiene que agregar `{ kind: 'exhausted' }` a `CodeStatus` y su caso en `statusAfterRejection`, devolver `locked` para ese estado en `codeInputMode`, mostrar el aviso D2 y poner el `brand` "Pedir un código nuevo" con `onPress={requestNewCode}`. Éxito, fallo que conserva el estado, vaciado con foco y vuelta a 5 intentos del simulado ya están. Ojo: el efecto que devuelve el foco al terminar un pedido tiene que respetar D2 (teclado cerrado, sin foco en las casillas, C16).
+
+### Pendientes
+
+- Unificar en un hook genérico la guardia de "un pedido a la vez", hoy repetida en `use-sign-up-code-request.ts`, `use-sign-in-code-request.ts` y `use-resend-code.ts` (tarea aparte).
+- `expiresAt` sin guardar hasta H12 y H13 (también falta guardar `sentAt` e intentos para retomar Código, H13).
+- Anuncio al terminar la espera: sin texto definido (pregunta para el PO, viene de H7).
+
+### Verificación
+
+- `npx tsc --noEmit`: sin errores.
+- `npx expo lint`: sin errores ni advertencias.
+- `npx jest --runInBand`: 28 suites, 506 pruebas, todas pasan (24 nuevas: 15 en `resend-code.test.ts`, 5 en `code-entry.test.ts` y 4 en `verify-code.test.ts`).
