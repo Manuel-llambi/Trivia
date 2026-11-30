@@ -47,7 +47,8 @@ export function InlineNotice({ tone, title, body }: InlineNoticeProps) {
             {title}
           </Text>
         )}
-        <Text style={[typography.body, { color: colors.text }]}>{body}</Text>
+        {/* Tabular digits: counts like the attempts left (H8) keep their width. */}
+        <Text style={[typography.body, { color: colors.text, fontVariant: ['tabular-nums'] }]}>{body}</Text>
       </View>
     </View>
   );

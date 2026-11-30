@@ -11,6 +11,7 @@ Fase solo frontend: datos simulados detrás de un puerto, sin Supabase.
 | H5 - Pedir el código desde Iniciar sesión | hecha (sin B2, que es H6, ni pantalla de Código, que es H7) | Iniciar sesión `mobile/src/app/sign-in.tsx` | `src/app/sign-in.tsx`, `src/components/sign-in/sign-in-info.tsx`, `src/features/auth/sign-in-form.ts`, `src/features/auth/use-sign-in-form.ts`, `src/features/auth/sign-in-code-source.ts`, `src/features/auth/mock-sign-in-code-source.ts`, `src/features/auth/sign-in-code-request.ts`, `src/features/auth/use-sign-in-code-request.ts`, `src/features/auth/__tests__/sign-in.test.ts`; modificados `src/app/_layout.tsx`, `src/app/welcome.tsx`, `src/app/sign-up.tsx` | Ver detalle abajo. |
 | H6 - Avisar que no hay cuenta con ese mail (B2) | hecha | Iniciar sesión `mobile/src/app/sign-in.tsx` | modificados `src/app/sign-in.tsx`, `src/features/auth/sign-in-form.ts`, `src/features/auth/use-sign-in-form.ts`, `src/features/auth/__tests__/sign-in.test.ts` | Ver detalle abajo. |
 | H7 - Ingresar el código de 6 dígitos y entrar | hecha (sin H8 a H13: avisos de código incorrecto, D2 y vencido, reenvío, "Cambiar mail" con foco y retomar Código) | Código `mobile/src/app/code.tsx` | `src/app/code.tsx`, `src/components/ds/code-input.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/verify-code-source.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/features/auth/use-verify-code.ts`, `src/features/auth/use-resend-countdown.ts`, `src/features/auth/auth-session.tsx`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts`; modificados `src/app/_layout.tsx`, `src/app/sign-up.tsx`, `src/app/sign-in.tsx`, `src/components/ds/button.tsx`, `src/features/auth/use-session-gate.ts` | Ver detalle abajo. |
+| H8 - Avisar que el código no coincide | hecha (sin acción de "Pedir un código nuevo", que es H10, ni foco de "Cambiar mail", que es H11) | Código `mobile/src/app/code.tsx` | modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/components/ds/inline-notice.tsx`, `src/components/ds/code-input.tsx`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts` | Ver detalle abajo. |
 
 ## H1: detalle (26/11/2026)
 
@@ -393,3 +394,64 @@ Probado en el teléfono por el usuario el 30/11/2026: el flujo anda; la falta de
 - `npx tsc --noEmit`: sin errores (con `/code` en los tipos generados de `.expo/types/router.d.ts`, regenerados con `npx expo start`).
 - `npx expo lint`: sin errores ni advertencias.
 - `npx jest --runInBand`: 27 suites, 474 pruebas, todas pasan (31 nuevas: 23 en `code-entry.test.ts` y 8 en `verify-code.test.ts`).
+
+## H8: detalle (30/11/2026)
+
+### Cómo ver la pantalla
+
+Igual que H7: llegar a Código y escribir un código distinto de `123456` (por ejemplo `482190`).
+
+### Escenarios simulados
+
+Constantes en `mobile/src/features/auth/mock-verify-code-source.ts` (además de las de H7):
+
+- `MOCK_VERIFY_CODE_ATTEMPTS_LEFT` (5 por defecto, nunca más que el límite de 5): con cuántos intentos arranca el código. Con 2, un solo error muestra "Te queda 1 intento.".
+- Por defecto, cada código equivocado devuelve `mismatch` con 4, 3, 2 y 1 intentos; el quinto responde "intentos agotados" (nunca se ve "Te quedan 0 intentos").
+
+### Escenarios para probar a mano
+
+- `482190`: casillas rojas con los dígitos, aviso "Ese código no coincide" / "Revisalo o pedí uno nuevo. Te quedan 4 intentos.", bajada sin "Puede tardar un minuto.", sin "Cambiar mail" arriba, "Pedir un código nuevo" deshabilitado con "Podés pedir otro código en m:ss." bajo el aviso, "Cambiar mail" al pie sin subrayado. El teclado sigue abierto.
+- Borrar un dígito: se van el rojo y el aviso y vuelve "Entrar" deshabilitado. Otro código equivocado: 3, 2 y "Te queda 1 intento.".
+- Quinto error: solo se desbloquean las casillas (H9 pendiente).
+- `123456` en cualquier momento: entra.
+- `MOCK_VERIFY_CODE_FAIL_FIRST_ATTEMPTS = 1`: el bloque de conexión va encima de "Entrar" y no gasta intento.
+- Modo oscuro y lector de pantalla: el aviso se anuncia una vez (título y texto) sin mover el foco.
+
+### Qué hace
+
+- `CodeStatus` (`idle` | `mismatch` con intentos) en `code-entry.ts`, con `statusAfterRejection` (solo `mismatch` cambia la pantalla) y `statusAfterEdit` (toda edición vuelve a `idle`), `attemptsLeftText` (plural y singular) y los textos `MISMATCH_TITLE` y `REQUEST_NEW_CODE_LABEL`.
+- En "no coincide": `CodeInput` en modo `error`, `InlineNotice` `danger` en el lugar de aviso de estado, línea de espera debajo, `brand` "Pedir un código nuevo" (deshabilitado mientras corre la espera o se verifica) y `ghost` "Cambiar mail" sin subrayado al pie.
+- Resuelve el límite de H7: en rojo no hay "Entrar", así que el mismo código rechazado no se puede reenviar sin editarlo.
+- `InlineNotice`: cuerpo con cifras tabulares (la N no cambia de ancho).
+- Al terminar una verificación que no entra, el foco vuelve a las casillas (C16).
+
+### Arreglo en `CodeInput` (bug visto en el teléfono)
+
+- **Síntoma:** al escribir aparecían números chicos por encima de las casillas.
+- **Causa:** el texto del `TextInput` oculto se veía. `'transparent'` se convierte en el color 0, y en la nueva arquitectura de Android (Fabric) 0 es el valor de "sin color" (`HostPlatformColor::UndefinedColor = 0` en `ReactCommon/react/renderer/graphics/platform/android`), así que el texto se pintaba con el color por defecto. Verificado en la fuente de RN 0.88.1.
+- **Arreglo:** tinta `#00000001` (alfa 1/255: invisible pero un color real) para `color`, `selectionColor`, `cursorColor` y `underlineColorAndroid`; letra de 1 pt con `lineHeight` 1, `textAlign: 'center'` e `includeFontPadding: false`. La opacidad sigue en 1 para que iOS no saque el campo del lector de pantalla. No se usa `contextMenuHidden`, para no perder el pegado.
+
+### Decisiones provisorias
+
+- **"Pedir un código nuevo"** sin acción hasta H10 (PO, 30/11/2026).
+- **"Cambiar mail" del pie** igual que volver hasta H11 (PO, 30/11/2026).
+- **Quinto error y vencido** solo desbloquean, sin aviso provisorio, hasta H9 y H12 (PO, 30/11/2026).
+- **Desvío del plan (foco):** el plan devolvía el foco dentro de `onRejected`, pero en ese momento el campo todavía no es editable (modo `loading`). Ahora un efecto devuelve el foco cuando `verifying` pasa de verdadero a falso, ya con el campo editable. Cubre también el error de conexión (pendiente de H7 sobre el teclado durante la carga).
+- Volver a escribir los mismos 6 dígitos después de editar los reenvía y gasta un intento: lo pide el criterio y decide el servidor.
+
+### Límites (sin implementar)
+
+- Acción de "Pedir un código nuevo" y vuelta a 5 intentos (H10). Foco en el mail al "Cambiar mail" (H11). D2 (H9) y vencido (H12).
+- Guardar los intentos restantes para retomar Código (H13, PO punto 3).
+
+### Pendientes
+
+- Confirmar en el teléfono (iOS y Android) que ya no se ven números sobre las casillas, que el pegado con pulsación larga sigue funcionando y que el teclado queda abierto tras el error.
+- El contador de intentos del simulado es uno solo por adaptador: se conserva al salir y volver a Código; para empezar de cero hay que recargar la app.
+- Registrar en el DS `InlineNotice` y `ExclamationIcon` (C1, C2).
+
+### Verificación
+
+- `npx tsc --noEmit`: sin errores.
+- `npx expo lint`: sin errores ni advertencias.
+- `npx jest --runInBand`: 27 suites, 482 pruebas, todas pasan (8 nuevas: 6 en `code-entry.test.ts` y 2 en `verify-code.test.ts`).

@@ -4,7 +4,7 @@
  * boxes and formats the resend wait against the time the server sent (`resendAvailableAt`).
  */
 
-import type { CodeFlow } from './verify-code-source';
+import type { CodeFlow, VerifyCodeResult } from './verify-code-source';
 
 /** The code is always 6 numeric digits (product rule, not configuration). */
 export const CODE_LENGTH = 6;
@@ -14,6 +14,8 @@ export const CODE_FIELD_LABEL = 'Código de 6 dígitos';
 export const ENTER_LABEL = 'Entrar';
 export const RESEND_LABEL = 'Pedir otro código';
 export const CHANGE_EMAIL_LABEL = 'Cambiar mail';
+export const REQUEST_NEW_CODE_LABEL = 'Pedir un código nuevo';
+export const MISMATCH_TITLE = 'Ese código no coincide';
 
 /** Route params of `/code`: strings from the URL (H3 / H5 pass the server times as epoch ms). */
 export type CodeParams = {
@@ -156,4 +158,35 @@ export function finishVerify(): VerifyState {
 /** Connection failure: the typed digits stay and "Reintentar" sends them again. */
 export function failVerify(): VerifyState {
   return { verifying: false, connectionError: true };
+}
+
+/**
+ * Body of the "no coincide" notice (H8, MVP case C). `attemptsLeft` is the server count (1 to 4);
+ * the app never shows 0: the fifth wrong code answers "attempts exhausted" instead (D2, H9).
+ */
+export function attemptsLeftText(attemptsLeft: number): string {
+  const attempts = attemptsLeft === 1 ? 'Te queda 1 intento.' : `Te quedan ${attemptsLeft} intentos.`;
+  return `Revisalo o pedí uno nuevo. ${attempts}`;
+}
+
+/**
+ * Screen state driven by the server answer:
+ * - `idle`: normal Código (H7), with "Entrar".
+ * - `mismatch`: Código incorrecto (H8): red boxes, notice and "Pedir un código nuevo".
+ */
+export type CodeStatus = { kind: 'idle' } | { kind: 'mismatch'; attemptsLeft: number };
+
+export const initialCodeStatus: CodeStatus = { kind: 'idle' };
+
+/**
+ * Status after the server rejected the code. Only `mismatch` changes the screen for now; exhausted
+ * (H9) and expired (H12) keep the H7 look until those stories land (PO, 30/11/2026).
+ */
+export function statusAfterRejection(result: Exclude<VerifyCodeResult, { status: 'signed-in' }>): CodeStatus {
+  return result.status === 'mismatch' ? { kind: 'mismatch', attemptsLeft: result.attemptsLeft } : initialCodeStatus;
+}
+
+/** Editing any digit clears the red and the notice: back to Código (H7). */
+export function statusAfterEdit(): CodeStatus {
+  return initialCodeStatus;
 }

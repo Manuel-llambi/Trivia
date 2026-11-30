@@ -1,7 +1,11 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  attemptsLeftText,
   beginVerify,
+  initialCodeStatus,
+  statusAfterEdit,
+  statusAfterRejection,
   codeCellLook,
   codeRouteParams,
   failVerify,
@@ -160,5 +164,37 @@ describe('verify transitions', () => {
 
   it('a connection failure unlocks the field and shows the notice', () => {
     expect(failVerify()).toEqual({ verifying: false, connectionError: true });
+  });
+});
+
+describe('attemptsLeftText', () => {
+  it('uses the plural from 4 down to 2 attempts', () => {
+    expect(attemptsLeftText(4)).toBe('Revisalo o pedí uno nuevo. Te quedan 4 intentos.');
+    expect(attemptsLeftText(3)).toBe('Revisalo o pedí uno nuevo. Te quedan 3 intentos.');
+    expect(attemptsLeftText(2)).toBe('Revisalo o pedí uno nuevo. Te quedan 2 intentos.');
+  });
+
+  it('uses the singular with 1 attempt left', () => {
+    expect(attemptsLeftText(1)).toBe('Revisalo o pedí uno nuevo. Te queda 1 intento.');
+  });
+});
+
+describe('code status transitions', () => {
+  it('starts idle', () => {
+    expect(initialCodeStatus).toEqual({ kind: 'idle' });
+  });
+
+  it('a mismatch shows the attempts the server reported', () => {
+    expect(statusAfterRejection({ status: 'mismatch', attemptsLeft: 4 })).toEqual({ kind: 'mismatch', attemptsLeft: 4 });
+    expect(statusAfterRejection({ status: 'mismatch', attemptsLeft: 1 })).toEqual({ kind: 'mismatch', attemptsLeft: 1 });
+  });
+
+  it('exhausted and expired keep the H7 look until H9 and H12', () => {
+    expect(statusAfterRejection({ status: 'attempts-exhausted' })).toEqual({ kind: 'idle' });
+    expect(statusAfterRejection({ status: 'expired' })).toEqual({ kind: 'idle' });
+  });
+
+  it('editing a digit goes back to idle', () => {
+    expect(statusAfterEdit()).toEqual({ kind: 'idle' });
   });
 });

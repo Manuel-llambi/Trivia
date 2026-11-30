@@ -46,6 +46,17 @@ describe('createMockVerifyCodeSource', () => {
     await expect(source.verifyCode(request('123456'))).resolves.toEqual({ status: 'attempts-exhausted' });
   });
 
+  it('can start with fewer attempts to reach the singular quickly', async () => {
+    const source = createMockVerifyCodeSource({ delayMs: 0, startAttempts: 2, fail: false, failFirstAttempts: 0 });
+    await expect(source.verifyCode(request('000000'))).resolves.toEqual({ status: 'mismatch', attemptsLeft: 1 });
+    await expect(source.verifyCode(request('000000'))).resolves.toEqual({ status: 'attempts-exhausted' });
+  });
+
+  it('never starts with more attempts than the limit', async () => {
+    const source = createMockVerifyCodeSource({ delayMs: 0, maxAttempts: 2, startAttempts: 9, fail: false, failFirstAttempts: 0 });
+    await expect(source.verifyCode(request('000000'))).resolves.toEqual({ status: 'mismatch', attemptsLeft: 1 });
+  });
+
   it('fails the first check by connection without spending an attempt', async () => {
     const source = createMockVerifyCodeSource({ delayMs: 0, maxAttempts: 1, fail: false, failFirstAttempts: 1 });
     await expect(source.verifyCode(request('000000'))).rejects.toThrow();

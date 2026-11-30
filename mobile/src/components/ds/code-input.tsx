@@ -37,6 +37,14 @@ const CELL_HEIGHT = 58;
 /** Digits at ~32 px like reference C: `number-md` (28) enlarged (approved 30/11/2026). */
 const DIGIT_SIZE = 32;
 
+/**
+ * Ink of the hidden input. Not `'transparent'`: that parses to 0, which Android's Fabric renderer
+ * reads as "no color" (`HostPlatformColor::UndefinedColor = 0`) and paints the text in the default
+ * color, so small digits showed over the boxes. Alpha 1/255 is invisible but a real color. Opacity
+ * stays at 1 so iOS keeps the field as an accessibility element.
+ */
+const INVISIBLE_INK = '#00000001';
+
 const LOOKS: Record<CodeCellLook, { border: ColorToken; lip: LipToken }> = {
   idle: { border: 'line-strong', lip: 'lip-neutral' },
   // The focus lip is the same as the rest lip (C13).
@@ -120,7 +128,7 @@ export function CodeInput({ value, onChangeText, onComplete, mode = 'editing', a
           );
         })}
       </View>
-      {/* Transparent text (not opacity 0) so iOS keeps it as an accessibility element. */}
+      {/* Invisible ink and a 1 pt font (not opacity 0) so iOS keeps it as an accessibility element. */}
       <TextInput
         ref={inputRef}
         value={value}
@@ -133,7 +141,9 @@ export function CodeInput({ value, onChangeText, onComplete, mode = 'editing', a
         autoComplete="one-time-code"
         textContentType="oneTimeCode"
         caretHidden
-        selectionColor="transparent"
+        selectionColor={INVISIBLE_INK}
+        cursorColor={INVISIBLE_INK}
+        underlineColorAndroid={INVISIBLE_INK}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         accessibilityLabel={CODE_FIELD_LABEL}
@@ -156,7 +166,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   hiddenInput: {
-    color: 'transparent',
+    color: INVISIBLE_INK,
     backgroundColor: 'transparent',
+    fontSize: 1,
+    lineHeight: 1,
+    textAlign: 'center',
+    includeFontPadding: false,
   },
 });

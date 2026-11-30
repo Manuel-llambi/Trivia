@@ -11,6 +11,8 @@ import type { VerifyCodeRequest, VerifyCodeResult, VerifyCodeSource } from './ve
  * - MOCK_VERIFY_CODE_DELAY_MS: how long the boxes stay locked while checking.
  * - MOCK_VERIFY_CODE_FAIL: true to fail every check with a connection error.
  * - MOCK_VERIFY_CODE_FAIL_FIRST_ATTEMPTS: fail only the first N checks, so "Reintentar" works.
+ * - MOCK_VERIFY_CODE_ATTEMPTS_LEFT: attempts the code starts with (at most 5). Set it to 2 to see
+ *   "Te queda 1 intento." after one wrong code (H8).
  *
  * The valid code and the attempt limit live only here, playing the server: the screen never sees
  * them. A connection failure does not spend an attempt.
@@ -22,6 +24,7 @@ export const MOCK_VALID_CODE = '123456';
 export const MOCK_VERIFY_CODE_DELAY_MS = 800;
 export const MOCK_VERIFY_CODE_FAIL = false;
 export const MOCK_VERIFY_CODE_FAIL_FIRST_ATTEMPTS = 0;
+export const MOCK_VERIFY_CODE_ATTEMPTS_LEFT = 5;
 
 /** Server configuration (5 attempts per code); echoed by the mock. */
 const MOCK_MAX_ATTEMPTS = 5;
@@ -49,6 +52,8 @@ type MockOptions = {
   delayMs?: number;
   fail?: boolean;
   failFirstAttempts?: number;
+  /** Attempts the code starts with, capped by `maxAttempts`. */
+  startAttempts?: number;
 };
 
 export function createMockVerifyCodeSource({
@@ -58,9 +63,10 @@ export function createMockVerifyCodeSource({
   delayMs = MOCK_VERIFY_CODE_DELAY_MS,
   fail = MOCK_VERIFY_CODE_FAIL,
   failFirstAttempts = MOCK_VERIFY_CODE_FAIL_FIRST_ATTEMPTS,
+  startAttempts = MOCK_VERIFY_CODE_ATTEMPTS_LEFT,
 }: MockOptions = {}): VerifyCodeSource {
   let calls = 0;
-  let attemptsLeft = maxAttempts;
+  let attemptsLeft = Math.min(startAttempts, maxAttempts);
 
   return {
     verifyCode: (request) => {
