@@ -7,6 +7,18 @@ import { isConfirming, RESEND_CONFIRMATION_TEXT, resendLineText } from './resend
 const TICK_MS = 1_000;
 
 /**
+ * Queued (polite) announcement. react-native-web does not implement
+ * `announceForAccessibilityWithOptions`, so web falls back to the plain call when it exists.
+ */
+function announceQueued(message: string) {
+  if (typeof AccessibilityInfo.announceForAccessibilityWithOptions === 'function') {
+    AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true });
+  } else if (typeof AccessibilityInfo.announceForAccessibility === 'function') {
+    AccessibilityInfo.announceForAccessibility(message);
+  }
+}
+
+/**
  * Resend wait of the code screen (H7, H10): counts down against `resendAvailableAt`, the time the
  * server sent (epoch ms), so the app never decides the wait. Re-reads `Date.now()` every second
  * and stops at 0, when the line disappears and "Pedir otro código" can be enabled.
@@ -52,7 +64,7 @@ export function useResendCountdown(resendAvailableAt: number, confirmationUntil:
     if (isConfirming(confirmationUntil, at)) {
       if (announcedConfirmation.current !== confirmationUntil) {
         announcedConfirmation.current = confirmationUntil;
-        AccessibilityInfo.announceForAccessibilityWithOptions(RESEND_CONFIRMATION_TEXT, { queue: true });
+        announceQueued(RESEND_CONFIRMATION_TEXT);
       }
       // The wait is announced as a new start once the confirmation is gone.
       lastAnnouncedAt.current = null;
@@ -62,7 +74,7 @@ export function useResendCountdown(resendAvailableAt: number, confirmationUntil:
     const spoken = resendWaitText(remaining);
     if (spoken === null || !shouldAnnounceCountdown(lastAnnouncedAt.current, at, remaining)) return;
     lastAnnouncedAt.current = at;
-    AccessibilityInfo.announceForAccessibilityWithOptions(spoken, { queue: true });
+    announceQueued(spoken);
   }, [resendAvailableAt, confirmationUntil, now]);
 
   return { remainingMs, text, canResend: remainingMs <= 0 };
