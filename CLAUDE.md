@@ -4,18 +4,22 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Estado del proyecto
 
-Repositorio de una app móvil de trivia (nombre provisorio "Trivia confianza"), en la transición de diseño a código. La definición de producto y diseño está completa y escrita en español rioplatense (voseo). El código es solo un esqueleto: ninguna historia está implementada todavía. Remoto: `https://github.com/Manuel-llambi/Trivia` (rama `main`).
+Repositorio de una app móvil de trivia llamada **Umbral** (nombre definitivo desde el 26 de noviembre de 2026; la carpeta del repo y la configuración de la app todavía dicen "Trivia confianza" y el cambio de nombre está pendiente), en la transición de diseño a código. La definición de producto y diseño está completa y escrita en español rioplatense (voseo). Implementadas H1 a H6, H8 a H14 y H16 a H23 (solo frontend, datos simulados); el avance por historia está en `docs/partida-activa/04-implementacion/progreso.md`. Remoto: `https://github.com/Manuel-llambi/Trivia` (rama `main`).
 
-Avance del pipeline del primer flujo: 21 historias en `docs/02-historias/historias.md` (H7 y H15 se eliminaron el 21 de noviembre de 2026 junto con el promedio global del tema y el reporte de preguntas; los números de las demás no se reasignan). Las 21 están mapeadas en `docs/03-component-maps/` (23 de noviembre de 2026). Los conflictos entre mapas N1–N8 de `_consistency-report.md` están pendientes de decisión del PO. Desde el 23 de noviembre de 2026 no hay topes de apuesta: el único límite son los Pulsos disponibles.
+Avance del pipeline del primer flujo: 21 historias en `docs/partida-activa/02-historias/historias.md` (H7 y H15 se eliminaron el 21 de noviembre de 2026 junto con el promedio global del tema y el reporte de preguntas; los números de las demás no se reasignan). Las 21 están mapeadas en `docs/partida-activa/03-component-maps/` (23 de noviembre de 2026). Los conflictos entre mapas N1–N8 de `_consistency-report.md` los resolvió el PO el 23 de noviembre de 2026 y ya están volcados en los mapas (quedan abiertos algunos detalles que el reporte marca como "Sigue abierto"). Desde el 23 de noviembre de 2026 no hay topes de apuesta: el único límite son los Pulsos disponibles.
+
+Segunda feature, `crear-cuenta` (arrancó el 26 de noviembre de 2026): tiene su propio MVP, `docs/crear-cuenta/mvp-crear-cuenta.md`, que manda sobre las reglas de ese flujo; 13 historias en `docs/crear-cuenta/02-historias/historias.md` con todas las preguntas al PO resueltas; referencias en `Referencias-y-definiciones/crear-cuenta-nueva/`. Las 13 están mapeadas en `docs/crear-cuenta/03-component-maps/` y los conflictos de `_consistency-report.md` quedaron resueltos (PO e implementador) y volcados en los mapas el 26 de noviembre de 2026. Implementadas H1 a H13 (solo frontend, datos simulados; Código en `src/app/code.tsx` con `CodeInput`; la sesión y el código pendiente se guardan en `AsyncStorage` detrás de puertos y `_layout.tsx` decide la pantalla de arranque); el avance está en `docs/crear-cuenta/04-implementacion/progreso.md`.
 
 | Archivo / carpeta | Qué es |
 | --- | --- |
 | `App de trivia diseño del MVP.md` | **Fuente de verdad** de reglas de producto, economía, flujos, arquitectura y casos borde (actualizado el 17 de noviembre de 2026). Incluye la sección "Primer flujo a desarrollar: jugar una partida activa". El PDF es una exportación anterior. |
 | `Trivia_DS_completo.md` | Sistema de diseño "Trivia DS Suave": principios, tokens, componentes, plantillas, tabla de contraste WCAG, notas de implementación en Expo/RN y apéndices `tokens.css` y `bundle.css` (actualizado el 17 de noviembre de 2026). |
 | `PRD - Trivia confianza MVP.md` | PRD del primer flujo ("Jugar una partida activa"), derivado del MVP, las referencias y el DS. Si contradice al MVP, manda el MVP. |
-| `docs/02-historias/historias.md` | Historias de usuario del primer flujo, con las decisiones de producto del 17 de noviembre de 2026 y las preguntas abiertas. Las genera el agente `historias-generator`. |
-| `docs/03-component-maps/` | Un `component-map-HX.md` por historia mapeada contra el DS, más `_consistency-report.md` con las resoluciones entre historias. |
-| `mobile/` | App Expo SDK 58 con Expo Router y TypeScript. Por ahora: tokens del DS en `src/theme/tokens.ts`, `theme-provider.tsx`, cliente de Supabase en `src/lib/supabase.ts` y una pantalla `src/app/index.tsx` provisoria. Leer `mobile/AGENTS.md` antes de tocar APIs de Expo. |
+| `docs/partida-activa/02-historias/historias.md` | Historias de usuario del primer flujo, con las decisiones de producto del 17 de noviembre de 2026 y las preguntas abiertas. Las genera el agente `historias-generator`. |
+| `docs/partida-activa/03-component-maps/` | Un `component-map-HX.md` por historia mapeada contra el DS, más `_consistency-report.md` con las resoluciones entre historias. |
+| `docs/crear-cuenta/` | Feature de crear cuenta e iniciar sesión con mail y código: `mvp-crear-cuenta.md` (fuente de reglas de ese flujo), `02-historias/historias.md` y `03-component-maps/`. |
+| `docs/partida-activa/04-implementacion/progreso.md` | Estado de implementación por historia: archivos, escenarios simulados, decisiones provisorias y pendientes. |
+| `mobile/` | App Expo SDK 58 con Expo Router y TypeScript. Tokens del DS en `src/theme/tokens.ts` y `theme-provider.tsx`; cliente de Supabase en `src/lib/supabase.ts` (sin uso en la fase solo frontend). Rutas: Inicio `src/app/index.tsx`, Detalle de partida `src/app/match/[id].tsx`, Sorteo de tema `src/app/topic/[matchId].tsx`, Pregunta `src/app/session/[sessionId].tsx` Resumen del día `src/app/summary/[sessionId].tsx` y Fin de partida `src/app/match-end/[matchId].tsx`. Componentes del DS en `src/components/ds/`, de pantalla en `src/components/<pantalla>/`; cada feature en `src/features/<feature>/` con un puerto (`*-source.ts`), su adaptador simulado (`mock-*-source.ts`), un hook y funciones puras de formato con pruebas. Leer `mobile/AGENTS.md` antes de tocar APIs de Expo. |
 | `supabase/` | Proyecto de Supabase CLI: solo `config.toml`. Todavía sin migraciones ni funciones. |
 | `.claude/agents/` | Pipeline de agentes: `historias-generator` → `component-mapper` × N + `consistency-checker` → `implementacion-planner`. Ver su `README.md`. |
 | `Referencias-y-definiciones/Pantalla-UI/` | Pantallas de referencia del primer flujo (Dashboard, Match Detail, Topic Reel, Pregunta, Fin de partida). Mandan sobre el detalle visual. |
@@ -32,7 +36,8 @@ npx tsc --noEmit        # chequeo de tipos
 npx expo install <pkg>  # agregar dependencias (nunca npm install directo)
 ```
 
-No hay pruebas todavía. Variables de entorno en `mobile/.env.local` (ignorado por git): `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
+
+Pruebas con jest-expo: `npm test` (por ahora, funciones puras de `src/features/*/__tests__/`). Si Metro tira "Requiring unknown module", reiniciar con `npx expo start -c`. Variables de entorno en `mobile/.env.local` (ignorado por git): `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 
 ## Antes de implementar (obligatorio)
 
