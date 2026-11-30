@@ -19,8 +19,11 @@ import {
   ENTER_LABEL,
   EXHAUSTED_BODY,
   EXHAUSTED_TITLE,
+  EXPIRED_BODY,
+  EXPIRED_TITLE,
   initialCodeStatus,
   isCodeComplete,
+  isLockedStatus,
   isRedStatus,
   MISMATCH_TITLE,
   parseCodeParams,
@@ -58,7 +61,9 @@ import { useTheme } from '@/theme';
  * is gone while red, the same rejected code cannot be sent again without touching it.
  * Exhausted attempts (D2, H9) keep the last digits in red locked boxes (PO, 30/11/2026), show "Hiciste
  * demasiados intentos" and the same "Pedir un código nuevo" as H8, and close the keyboard: the
- * exhausted code cannot be sent again. Expired codes (H12) only unlock the boxes for now.
+ * exhausted code cannot be sent again. An expired code (H12, only when the server says so on a check;
+ * the app never times it) looks the same as D2 with "Ese código venció": the boxes lock and the
+ * keyboard closes.
  * "Pedir otro código" and "Pedir un código nuevo" share one action (H10): while asking, everything
  * is disabled (C15); a new code empties the boxes, focuses box 1, shows "Te mandamos otro código."
  * for about 3 s and restarts the wait with the server time. A failure keeps the status and the boxes
@@ -75,9 +80,10 @@ export default function Code() {
   const [status, setStatus] = useState<CodeStatus>(initialCodeStatus);
   const codeInputRef = useRef<CodeInputHandle>(null);
   const mismatch = status.kind === 'mismatch' ? status : null;
-  // H8 and D2 (H9) share the red layout: footer "Cambiar mail" and "Pedir un código nuevo".
+  // H8, D2 (H9) and expired (H12) share the red layout: footer "Cambiar mail" and "Pedir un código nuevo".
   const red = isRedStatus(status);
-  // Server time from the route, then from each new code (H10). `expiresAt` is stored by H12 / H13.
+  // Server time from the route, then from each new code (H10). `expiresAt` is not used here: the
+  // expired notice follows the server answer (H12); reopening the app with it is H13.
   const [resendAvailableAt, setResendAvailableAt] = useState(arrival.resendAvailableAt ?? 0);
   const [confirmationUntil, setConfirmationUntil] = useState<number | null>(null);
   const countdown = useResendCountdown(resendAvailableAt, confirmationUntil);
@@ -93,8 +99,8 @@ export default function Code() {
     onRejected: (result) => {
       const next = statusAfterRejection(result);
       setStatus(next);
-      // D2 (H9): the boxes lock, so the numeric keyboard closes (C16).
-      if (next.kind === 'exhausted') Keyboard.dismiss();
+      // D2 (H9) and expired (H12): the boxes lock, so the numeric keyboard closes (C16).
+      if (isLockedStatus(next)) Keyboard.dismiss();
     },
   });
   const verifying = verification.state.verifying;
@@ -120,8 +126,9 @@ export default function Code() {
   // When a request ends without signing in, focus goes back to the boxes with the keyboard open
   // (C16): the field is not editable while loading, so it may have lost it. After a new code the
   // boxes are emptied and box 1 gets the focus. Runs after the re-render that makes the field
-  // editable again. In D2 (H9) the boxes stay locked and the keyboard closed, also after a failed
-  // new-code request; `status` is the one set with the server answer (same batched render).
+  // editable again. In D2 (H9) and expired (H12) the boxes stay locked and the keyboard closed,
+  // also after a failed new-code request; `status` is the one set with the server answer (same
+  // batched render).
   const wasBusy = useRef(false);
   useEffect(() => {
     if (wasBusy.current && !busy) {
@@ -235,10 +242,11 @@ export default function Code() {
             mode={codeInputMode({ verifying, resending, status })}
             autoFocus
           />
-          {/* Status notice slot (C4, C5): mismatch (H8) or D2 (H9); expired (H12) later. Never replaced
-              by the connection notice, which goes above the button. */}
+          {/* Status notice slot (C4, C5): mismatch (H8), D2 (H9) or expired (H12). Never replaced by the
+              connection or mail-not-sent notice, which go above the button. */}
           {mismatch && <InlineNotice tone="danger" title={MISMATCH_TITLE} body={attemptsLeftText(mismatch.attemptsLeft)} />}
           {status.kind === 'exhausted' && <InlineNotice tone="danger" title={EXHAUSTED_TITLE} body={EXHAUSTED_BODY} />}
+          {status.kind === 'expired' && <InlineNotice tone="danger" title={EXPIRED_TITLE} body={EXPIRED_BODY} />}
           {/* Wait or "Te mandamos otro código." (H10). Announced by `useResendCountdown` (C17), so it
               is not a live region. */}
           {countdown.text !== null && (

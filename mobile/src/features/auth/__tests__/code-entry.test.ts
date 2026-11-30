@@ -16,6 +16,7 @@ import {
   initialVerifyState,
   isCodeComplete,
   isCodeEditable,
+  isLockedStatus,
   isRedStatus,
   parseCodeParams,
   refocusesAfterRequest,
@@ -197,8 +198,8 @@ describe('code status transitions', () => {
     expect(statusAfterRejection({ status: 'attempts-exhausted' })).toEqual({ kind: 'exhausted' });
   });
 
-  it('expired keeps the H7 look until H12', () => {
-    expect(statusAfterRejection({ status: 'expired' })).toEqual({ kind: 'idle' });
+  it('expired opens its own status, not a mismatch nor D2 (H12)', () => {
+    expect(statusAfterRejection({ status: 'expired' })).toEqual({ kind: 'expired' });
   });
 
   it('editing a digit goes back to idle', () => {
@@ -207,24 +208,35 @@ describe('code status transitions', () => {
 });
 
 describe('statusAfterResend', () => {
-  it('goes back to idle from a mismatch or D2', () => {
+  it('goes back to idle from a mismatch, D2 or expired', () => {
     expect(statusAfterResend()).toEqual({ kind: 'idle' });
   });
 });
 
+describe('isLockedStatus', () => {
+  it('locks D2 and expired only', () => {
+    expect(isLockedStatus({ kind: 'idle' })).toBe(false);
+    expect(isLockedStatus({ kind: 'mismatch', attemptsLeft: 2 })).toBe(false);
+    expect(isLockedStatus({ kind: 'exhausted' })).toBe(true);
+    expect(isLockedStatus({ kind: 'expired' })).toBe(true);
+  });
+});
+
 describe('isRedStatus', () => {
-  it('is red for a mismatch and for D2, not at rest', () => {
+  it('is red for a mismatch, D2 and expired, not at rest', () => {
     expect(isRedStatus({ kind: 'idle' })).toBe(false);
     expect(isRedStatus({ kind: 'mismatch', attemptsLeft: 2 })).toBe(true);
     expect(isRedStatus({ kind: 'exhausted' })).toBe(true);
+    expect(isRedStatus({ kind: 'expired' })).toBe(true);
   });
 });
 
 describe('refocusesAfterRequest', () => {
-  it('gives the focus back except in D2, where the keyboard stays closed', () => {
+  it('gives the focus back except in D2 and expired, where the keyboard stays closed', () => {
     expect(refocusesAfterRequest({ kind: 'idle' })).toBe(true);
     expect(refocusesAfterRequest({ kind: 'mismatch', attemptsLeft: 2 })).toBe(true);
     expect(refocusesAfterRequest({ kind: 'exhausted' })).toBe(false);
+    expect(refocusesAfterRequest({ kind: 'expired' })).toBe(false);
   });
 });
 
@@ -237,6 +249,12 @@ describe('codeInputMode', () => {
     expect(codeInputMode({ verifying: false, resending: false, status: exhausted })).toBe('locked');
     expect(codeInputMode({ verifying: true, resending: false, status: exhausted })).toBe('locked');
     expect(codeInputMode({ verifying: false, resending: true, status: exhausted })).toBe('locked');
+  });
+
+  it('is always locked when expired (H12), also while asking a new code', () => {
+    const expired = { kind: 'expired' } as const;
+    expect(codeInputMode({ verifying: false, resending: false, status: expired })).toBe('locked');
+    expect(codeInputMode({ verifying: false, resending: true, status: expired })).toBe('locked');
   });
 
   it('is editing at rest and error while red', () => {

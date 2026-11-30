@@ -19,6 +19,9 @@ export const MISMATCH_TITLE = 'Ese código no coincide';
 /** D2 notice (H9, MVP case D): title and body split by the PO (C3). */
 export const EXHAUSTED_TITLE = 'Hiciste demasiados intentos';
 export const EXHAUSTED_BODY = 'Pedí un código nuevo para seguir.';
+/** Expired notice (H12, MVP case E): title and body split by the PO (C3). */
+export const EXPIRED_TITLE = 'Ese código venció';
+export const EXPIRED_BODY = 'Pedí uno nuevo para seguir.';
 
 /** Route params of `/code`: strings from the URL (H3 / H5 pass the server times as epoch ms). */
 export type CodeParams = {
@@ -33,7 +36,10 @@ export type CodeArrival = {
   flow: CodeFlow;
   /** `null` when missing or invalid: no wait line and "Pedir otro código" enabled. */
   resendAvailableAt: number | null;
-  /** Kept for H12 / H13; the app never decides expiry by itself while online. */
+  /**
+   * Kept for H13 (reopening the app). The app never decides expiry by itself while online: the
+   * expired notice (H12) only follows the server answer to a check.
+   */
   expiresAt: number | null;
 };
 
@@ -177,40 +183,50 @@ export function attemptsLeftText(attemptsLeft: number): string {
  * - `idle`: normal Código (H7), with "Entrar".
  * - `mismatch`: Código incorrecto (H8): red boxes, notice and "Pedir un código nuevo".
  * - `exhausted`: D2 (H9): red locked boxes with the last digits, notice and "Pedir un código nuevo".
+ * - `expired`: the server said the code expired (H12): same layout as D2 with its own notice.
  */
-export type CodeStatus = { kind: 'idle' } | { kind: 'mismatch'; attemptsLeft: number } | { kind: 'exhausted' };
+export type CodeStatus =
+  | { kind: 'idle' }
+  | { kind: 'mismatch'; attemptsLeft: number }
+  | { kind: 'exhausted' }
+  | { kind: 'expired' };
 
 export const initialCodeStatus: CodeStatus = { kind: 'idle' };
 
-/**
- * Status after the server rejected the code. Expired (H12) keeps the H7 look until that story lands
- * (PO, 30/11/2026).
- */
+/** Status after the server rejected the code. Each answer has its own status (H8, H9, H12). */
 export function statusAfterRejection(result: Exclude<VerifyCodeResult, { status: 'signed-in' }>): CodeStatus {
   switch (result.status) {
     case 'mismatch':
       return { kind: 'mismatch', attemptsLeft: result.attemptsLeft };
     case 'attempts-exhausted':
       return { kind: 'exhausted' };
-    default:
-      return initialCodeStatus;
+    case 'expired':
+      return { kind: 'expired' };
   }
 }
 
 /**
- * Red screens (H8, H9): red boxes and notice, "Pedir un código nuevo" as the main button, "Cambiar
- * mail" only in the footer and no "Puede tardar un minuto." (PO, 26/11/2026).
+ * Locked screens (D2 in H9, expired in H12): that code can never be sent again, so the boxes keep
+ * the last digits in red, take no focus and the keyboard closes (C16).
+ */
+export function isLockedStatus(status: CodeStatus): boolean {
+  return status.kind === 'exhausted' || status.kind === 'expired';
+}
+
+/**
+ * Red screens (H8, H9, H12): red boxes and notice, "Pedir un código nuevo" as the main button,
+ * "Cambiar mail" only in the footer and no "Puede tardar un minuto." (PO, 26/11/2026).
  */
 export function isRedStatus(status: CodeStatus): boolean {
-  return status.kind === 'mismatch' || status.kind === 'exhausted';
+  return status.kind === 'mismatch' || isLockedStatus(status);
 }
 
 /**
  * Whether focus (and the keyboard) goes back to the boxes when a check or a failed new-code request
- * ends (C16). Not in D2: the boxes are locked and the keyboard stays closed (H9).
+ * ends (C16). Not in D2 or expired: the boxes are locked and the keyboard stays closed (H9, H12).
  */
 export function refocusesAfterRequest(status: CodeStatus): boolean {
-  return status.kind !== 'exhausted';
+  return !isLockedStatus(status);
 }
 
 /** Editing any digit clears the red and the notice: back to Código (H7). */
@@ -230,8 +246,7 @@ export function statusAfterResend(): CodeStatus {
 /**
  * Mode of `CodeInput` for the screen state. While a new code is requested the boxes are not
  * editable (C15): a red screen stays red (`locked`, PO 30/11/2026) and the normal one keeps its look
- * (`loading`). D2 (H9) is always `locked`: the exhausted code cannot be sent again. H12 adds the
- * expired status here as `locked`.
+ * (`loading`). D2 (H9) and expired (H12) are always `locked`: that code cannot be sent again.
  */
 export function codeInputMode({
   verifying,
@@ -242,7 +257,7 @@ export function codeInputMode({
   resending: boolean;
   status: CodeStatus;
 }): CodeInputMode {
-  if (status.kind === 'exhausted') return 'locked';
+  if (isLockedStatus(status)) return 'locked';
   const red = status.kind === 'mismatch';
   if (resending) return red ? 'locked' : 'loading';
   if (verifying) return 'loading';

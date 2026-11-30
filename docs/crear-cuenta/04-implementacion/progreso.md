@@ -15,6 +15,7 @@ Fase solo frontend: datos simulados detrás de un puerto, sin Supabase.
 | H9 - Avisar que se agotaron los intentos (D2) | hecha (sin retomar D2 al reabrir la app, que es H13, ni foco de "Cambiar mail", que es H11) | Código `mobile/src/app/code.tsx` | modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/__tests__/code-entry.test.ts` | Ver detalle abajo. |
 | H10 - Pedir otro código | hecha (sin D2, que es H9, ni vencido, que es H12) | Código `mobile/src/app/code.tsx` | `src/features/auth/resend-code-source.ts`, `src/features/auth/resend-code.ts`, `src/features/auth/mock-resend-code-source.ts`, `src/features/auth/use-resend-code.ts`, `src/features/auth/__tests__/resend-code.test.ts`; modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/features/auth/use-resend-countdown.ts`, `src/features/auth/use-verify-code.ts`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts` | Ver detalle abajo. |
 | H11 - Cambiar el mail desde la pantalla del código | hecha (foco del lector de pantalla pendiente de prueba en teléfono; guardar el pendiente al cerrar la app es H13) | Código `mobile/src/app/code.tsx`, Crear cuenta `mobile/src/app/sign-up.tsx`, Iniciar sesión `mobile/src/app/sign-in.tsx` | `src/features/auth/change-email-intent.ts`, `src/features/auth/pending-code.ts`, `src/features/auth/__tests__/change-email-intent.test.ts`, `src/features/auth/__tests__/pending-code.test.ts`; modificados `src/app/code.tsx`, `src/app/sign-up.tsx`, `src/app/sign-in.tsx`, `src/features/auth/mock-verify-code-source.ts`, `src/features/auth/mock-sign-up-code-source.ts`, `src/features/auth/mock-sign-in-code-source.ts`, `src/features/auth/__tests__/verify-code.test.ts`, `src/features/auth/__tests__/sign-up-code-request.test.ts`, `src/features/auth/__tests__/sign-in.test.ts` | Ver detalle abajo. Cambia qué código entra en los escenarios manuales de H7 a H10 (ver "Escenarios que cambian"). |
+| H12 - Avisar que el código venció | hecha | Código `mobile/src/app/code.tsx` | modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/__tests__/code-entry.test.ts` | Ver detalle abajo. Solo con la respuesta del servidor al verificar; `expiresAt` sigue sin guardarse (H13). |
 
 ## H1: detalle (26/11/2026)
 
@@ -438,13 +439,13 @@ Constantes en `mobile/src/features/auth/mock-verify-code-source.ts` (además de 
 
 - **"Pedir un código nuevo"** sin acción hasta H10 (PO, 30/11/2026).
 - ~~**"Cambiar mail" del pie** igual que volver hasta H11 (PO, 30/11/2026).~~ H11 agrega el foco en el campo Mail (30/11/2026).
-- **Quinto error y vencido** solo desbloquean, sin aviso provisorio, hasta H9 y H12 (PO, 30/11/2026).
+- ~~**Quinto error y vencido** solo desbloquean, sin aviso provisorio, hasta H9 y H12 (PO, 30/11/2026).~~ (hechos en H9 y H12)
 - **Desvío del plan (foco):** el plan devolvía el foco dentro de `onRejected`, pero en ese momento el campo todavía no es editable (modo `loading`). Ahora un efecto devuelve el foco cuando `verifying` pasa de verdadero a falso, ya con el campo editable. Cubre también el error de conexión (pendiente de H7 sobre el teclado durante la carga).
 - Volver a escribir los mismos 6 dígitos después de editar los reenvía y gasta un intento: lo pide el criterio y decide el servidor.
 
 ### Límites (sin implementar)
 
-- Acción de "Pedir un código nuevo" y vuelta a 5 intentos (H10). ~~Foco en el mail al "Cambiar mail" (H11).~~ (hecho en H11) D2 (H9) y vencido (H12).
+- Acción de "Pedir un código nuevo" y vuelta a 5 intentos (H10). ~~Foco en el mail al "Cambiar mail" (H11).~~ (hecho en H11) ~~D2 (H9) y vencido (H12).~~ (hechos en H9 y H12)
 - Guardar los intentos restantes para retomar Código (H13, PO punto 3).
 
 ### Pendientes
@@ -505,7 +506,7 @@ No hay constantes nuevas. Se usan las de `mobile/src/features/auth/mock-verify-c
 ### Límites (sin implementar)
 
 - Retomar D2 al reabrir la app con los intentos guardados (H13, PO punto 3).
-- ~~Foco en el mail al "Cambiar mail" (H11).~~ (hecho en H11) Vencido (H12).
+- ~~Foco en el mail al "Cambiar mail" (H11).~~ (hecho en H11) ~~Vencido (H12).~~ (hecho en H12)
 
 ### Pendientes
 
@@ -586,7 +587,7 @@ H9 solo tiene que agregar `{ kind: 'exhausted' }` a `CodeStatus` y su caso en `s
 ### Pendientes
 
 - Unificar en un hook genérico la guardia de "un pedido a la vez", hoy repetida en `use-sign-up-code-request.ts`, `use-sign-in-code-request.ts` y `use-resend-code.ts` (tarea aparte).
-- `expiresAt` sin guardar hasta H12 y H13 (también falta guardar `sentAt` e intentos para retomar Código, H13).
+- `expiresAt` sin guardar hasta H13 (H12 no lo necesita: sigue la respuesta del servidor; también falta guardar `sentAt` e intentos para retomar Código, H13).
 - Anuncio al terminar la espera: sin texto definido (pregunta para el PO, viene de H7).
 
 ### Verificación
@@ -655,3 +656,48 @@ Antes, todo envío desde un formulario aceptaba `123456`. Ahora:
 - `npx tsc --noEmit`: sin errores.
 - `npx expo lint`: sin errores ni advertencias.
 - `npx jest --runInBand`: 30 suites, 531 pruebas, todas pasan (21 nuevas: 13 en `pending-code.test.ts`, 3 en `change-email-intent.test.ts`, 3 en `verify-code.test.ts`, 1 en `sign-up-code-request.test.ts` y 1 en `sign-in.test.ts`).
+
+## H12: detalle (30/11/2026)
+
+### Cómo ver la pantalla
+
+En `mobile/src/features/auth/mock-verify-code-source.ts`, cambiar `MOCK_VERIFY_CODE_SCENARIO` a `'expired'`, llegar a Código y escribir cualquier código (incluso `123456`). Para verlo como en producción, **esperar 60 s antes de escribir el código**: con el servidor real el código vence a los 10 minutos, cuando la espera de reenvío ya terminó. Si se escribe antes, el botón queda deshabilitado y se ve "Podés pedir otro código en m:ss." (misma regla que D2, PO 30/11/2026). Volver a dejar `'by-data'` al terminar.
+
+### Escenarios simulados
+
+No hay constantes nuevas.
+
+- `MOCK_VERIFY_CODE_SCENARIO = 'expired'`: cualquier código responde "vencido". Después de un código nuevo (`issueNewCode()`), el simulado vuelve a `'by-data'` y el código válido pasa a `654321`.
+- Para la salida del vencido, las de `mock-resend-code-source.ts` (H10): `'sent'`, `'email-not-sent'` y `MOCK_RESEND_CODE_FAIL_FIRST_ATTEMPTS = 1` (conexión).
+
+### Escenarios para probar a mano
+
+- Entrada al vencido: casillas rojas con los dígitos, no editables (tocarlas no abre el teclado), y el teclado se cierra. Aviso "Ese código venció" / "Pedí uno nuevo para seguir." bajo las casillas. Bajada sin "Puede tardar un minuto.", sin "Cambiar mail" arriba, `brand` "Pedir un código nuevo" y "Cambiar mail" al pie sin subrayado. Sin vibración ni animación.
+- "Pedir un código nuevo" con éxito: `busy`, las casillas siguen rojas y bloqueadas mientras pide. Después vuelve Código normal: casillas vacías, foco en la primera con el teclado abierto, "Te mandamos otro código." y la espera reiniciada. `654321` entra.
+- `'email-not-sent'`: el vencido y las casillas bloqueadas se quedan, "No pudimos mandarte el código" aparece encima del botón, la espera no se reinicia y el teclado no se abre.
+- Conexión: el bloque de conexión va encima del botón, el vencido se queda y "Reintentar" pide de nuevo.
+- Volver (botón o Android) y "Cambiar mail": vuelven al formulario como en D2.
+- Modo oscuro y lector de pantalla: el aviso se anuncia una vez ("Ese código venció. Pedí uno nuevo para seguir.") sin mover el foco.
+
+### Qué hace
+
+- `code-entry.ts`: `CodeStatus` suma `{ kind: 'expired' }`; `statusAfterRejection` lo devuelve para "vencido" (ya no vuelve a `idle`). Nueva `isLockedStatus` (D2 o vencido), que usan `isRedStatus`, `refocusesAfterRequest` y `codeInputMode` (siempre `locked`). Textos `EXPIRED_TITLE` y `EXPIRED_BODY`.
+- `code.tsx`: el aviso de vencido va en el lugar de aviso de estado; `Keyboard.dismiss()` al entrar a D2 o al vencido.
+
+### Decisiones
+
+- **El vencido se muestra solo cuando el servidor responde "vencido" al verificar**, nunca al llegar la hora de `expiresAt` con la pantalla abierta (historia H12: "se detecta recién al enviar"; MVP caso E; la app no calcula la caducidad). Por eso `expiresAt` sigue sin guardarse en la pantalla (H13).
+- **El código pendiente (`pending-code.ts`) no cambia al vencer:** no guarda la caducidad y la espera ya pasó, así que "Enviar código" con el mismo mail desde el formulario es un reenvío que manda un código nuevo.
+- **Sin excepción en la app para la espera (PO, 30/11/2026):** el vencido sigue la regla de D2 (botón deshabilitado y línea de espera mientras corre). Solo se nota con el simulado.
+- Volver desde el vencido no lo hace reaparecer: para volver a Código hay que pasar por "Enviar código", que manda un código nuevo (igual que D2).
+
+### Pendientes
+
+- Sumar el rojo del vencimiento a "Voz y contenido" del DS (lo marca el mapa).
+- Confirmar en el teléfono (iOS y Android) que el teclado se cierra al entrar al vencido y no se reabre tras un reenvío fallido.
+
+### Verificación
+
+- `npx tsc --noEmit`: sin errores.
+- `npx expo lint`: sin errores ni advertencias.
+- `npx jest --runInBand`: 30 suites, 533 pruebas, todas pasan (2 nuevas en `code-entry.test.ts` y 1 reemplazada).
