@@ -12,6 +12,7 @@ Fase solo frontend: datos simulados detrás de un puerto, sin Supabase.
 | H6 - Avisar que no hay cuenta con ese mail (B2) | hecha | Iniciar sesión `mobile/src/app/sign-in.tsx` | modificados `src/app/sign-in.tsx`, `src/features/auth/sign-in-form.ts`, `src/features/auth/use-sign-in-form.ts`, `src/features/auth/__tests__/sign-in.test.ts` | Ver detalle abajo. |
 | H7 - Ingresar el código de 6 dígitos y entrar | hecha (sin H8 a H13: avisos de código incorrecto, D2 y vencido, reenvío, "Cambiar mail" con foco y retomar Código) | Código `mobile/src/app/code.tsx` | `src/app/code.tsx`, `src/components/ds/code-input.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/verify-code-source.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/features/auth/use-verify-code.ts`, `src/features/auth/use-resend-countdown.ts`, `src/features/auth/auth-session.tsx`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts`; modificados `src/app/_layout.tsx`, `src/app/sign-up.tsx`, `src/app/sign-in.tsx`, `src/components/ds/button.tsx`, `src/features/auth/use-session-gate.ts` | Ver detalle abajo. |
 | H8 - Avisar que el código no coincide | hecha (sin acción de "Pedir un código nuevo", que es H10, ni foco de "Cambiar mail", que es H11) | Código `mobile/src/app/code.tsx` | modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/components/ds/inline-notice.tsx`, `src/components/ds/code-input.tsx`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts` | Ver detalle abajo. |
+| H9 - Avisar que se agotaron los intentos (D2) | hecha (sin retomar D2 al reabrir la app, que es H13, ni foco de "Cambiar mail", que es H11) | Código `mobile/src/app/code.tsx` | modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/__tests__/code-entry.test.ts` | Ver detalle abajo. |
 | H10 - Pedir otro código | hecha (sin D2, que es H9, ni vencido, que es H12) | Código `mobile/src/app/code.tsx` | `src/features/auth/resend-code-source.ts`, `src/features/auth/resend-code.ts`, `src/features/auth/mock-resend-code-source.ts`, `src/features/auth/use-resend-code.ts`, `src/features/auth/__tests__/resend-code.test.ts`; modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/features/auth/use-resend-countdown.ts`, `src/features/auth/use-verify-code.ts`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts` | Ver detalle abajo. |
 
 ## H1: detalle (26/11/2026)
@@ -456,6 +457,64 @@ Constantes en `mobile/src/features/auth/mock-verify-code-source.ts` (además de 
 - `npx tsc --noEmit`: sin errores.
 - `npx expo lint`: sin errores ni advertencias.
 - `npx jest --runInBand`: 27 suites, 482 pruebas, todas pasan (8 nuevas: 6 en `code-entry.test.ts` y 2 en `verify-code.test.ts`).
+
+## H9: detalle (30/11/2026)
+
+### Cómo ver la pantalla
+
+Igual que H8: llegar a Código y escribir cinco códigos distintos de `123456` (por ejemplo `482190`). El quinto abre D2. Para llegar más rápido, ver los escenarios simulados.
+
+### Escenarios simulados
+
+No hay constantes nuevas. Se usan las de `mobile/src/features/auth/mock-verify-code-source.ts` (por defecto quedan en `'by-data'` y 5 intentos):
+
+- `'by-data'` (por defecto): el quinto código equivocado responde "intentos agotados".
+- `MOCK_VERIFY_CODE_ATTEMPTS_LEFT = 1`: el primer código equivocado ya abre D2.
+- `MOCK_VERIFY_CODE_SCENARIO = 'attempts-exhausted'`: cualquier código, incluso `123456`, abre D2.
+- Para la salida de D2, las de `mock-resend-code-source.ts` (H10): `'sent'`, `'email-not-sent'` y las de conexión.
+
+### Escenarios para probar a mano
+
+- Entrada a D2: casillas rojas con los dígitos del quinto intento, no editables (tocarlas no abre el teclado), y el teclado se cierra. Aviso "Hiciste demasiados intentos" / "Pedí un código nuevo para seguir." bajo las casillas. Bajada sin "Puede tardar un minuto.", sin "Cambiar mail" arriba, `brand` "Pedir un código nuevo" y "Cambiar mail" al pie sin subrayado. Sin línea de intentos restantes.
+- Con la espera corriendo: el botón queda deshabilitado y "Podés pedir otro código en m:ss." aparece bajo el aviso. Si ya pasó el minuto, el botón está habilitado.
+- "Pedir un código nuevo" con éxito: `busy`, las casillas siguen rojas y bloqueadas mientras pide. Después vuelve Código normal: casillas vacías, foco en la primera con el teclado abierto, "Te mandamos otro código." y la espera reiniciada. `123456` da "Te quedan 4 intentos." y `654321` entra.
+- `'email-not-sent'`: D2 y las casillas bloqueadas se quedan, el aviso "No pudimos mandarte el código" aparece encima del botón, la espera no se reinicia y el teclado no se abre.
+- `MOCK_RESEND_CODE_FAIL_FIRST_ATTEMPTS = 1`: el bloque de conexión va encima del botón, D2 se queda y "Reintentar" pide de nuevo.
+- Agotar intentos otra vez con el código nuevo: vuelve D2, sin bloqueo extra.
+- Volver (botón o Android) y "Cambiar mail": vuelven al formulario como en H8.
+- Modo oscuro y lector de pantalla: el aviso se anuncia una vez ("Hiciste demasiados intentos. Pedí un código nuevo para seguir.") sin mover el foco.
+
+### Qué hace
+
+- `code-entry.ts`: `CodeStatus` suma `{ kind: 'exhausted' }`; `statusAfterRejection` lo devuelve para "intentos agotados" (vencido sigue en `idle` hasta H12); `codeInputMode` da siempre `locked` en D2; textos `EXHAUSTED_TITLE` y `EXHAUSTED_BODY`.
+- `isRedStatus` (no coincide o D2) reemplaza en la pantalla las condiciones de "no coincide": ocultar "Cambiar mail" de arriba y "Puede tardar un minuto.", y mostrar el pie rojo con "Pedir un código nuevo" (la misma acción `requestNewCode` de H10).
+- Al entrar a D2, `Keyboard.dismiss()` en `onRejected`.
+- `refocusesAfterRequest` (falsa en D2): el efecto que devuelve el foco al terminar un pedido no lo hace en D2, ni después de la verificación que lleva a D2 ni después de un reenvío fallido. Un reenvío exitoso sí vacía y enfoca.
+
+### Decisiones del PO (30/11/2026)
+
+- Las casillas bloqueadas de D2 muestran los dígitos del quinto intento en rojo, igual que en H8.
+- El aviso va en título y texto separados (C3), aunque el MVP (caso D) lo escribe en una sola oración.
+- Volver desde D2 deja el código agotado bloqueado. D2 no reaparece porque, para volver a Código, hay que pasar por "Enviar código", que manda un código nuevo. No está escrito en las historias; queda registrado acá.
+
+### Desvíos del plan
+
+- El efecto del foco ahora depende de `[busy, status]` en lugar de solo `[busy]`, para no tener que desactivar la regla de lint `react-hooks/exhaustive-deps`. Un cambio de estado solo no hace nada, porque para entonces `wasBusy` ya es falso.
+
+### Límites (sin implementar)
+
+- Retomar D2 al reabrir la app con los intentos guardados (H13, PO punto 3).
+- Foco en el mail al "Cambiar mail" (H11). Vencido (H12).
+
+### Pendientes
+
+- Confirmar en el teléfono (iOS y Android) que el teclado se cierra al entrar a D2 y no se reabre tras un reenvío fallido.
+
+### Verificación
+
+- `npx tsc --noEmit`: sin errores.
+- `npx expo lint`: sin errores ni advertencias.
+- `npx jest --runInBand`: 28 suites, 510 pruebas, todas pasan (4 nuevas en `code-entry.test.ts`).
 
 ## H10: detalle (30/11/2026)
 

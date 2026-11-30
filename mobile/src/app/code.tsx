@@ -1,7 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArrowLeftIcon } from '@/components/ds/arrow-left-icon';
@@ -16,10 +16,14 @@ import {
   CODE_TITLE,
   codeInputMode,
   ENTER_LABEL,
+  EXHAUSTED_BODY,
+  EXHAUSTED_TITLE,
   initialCodeStatus,
   isCodeComplete,
+  isRedStatus,
   MISMATCH_TITLE,
   parseCodeParams,
+  refocusesAfterRequest,
   REQUEST_NEW_CODE_LABEL,
   RESEND_LABEL,
   statusAfterEdit,
@@ -50,7 +54,9 @@ import { useTheme } from '@/theme';
  * A wrong code (H8) keeps the digits in red boxes, shows the attempts the server reported and swaps
  * "Entrar" for "Pedir un código nuevo"; editing any digit goes back to the H7 look. Since "Entrar"
  * is gone while red, the same rejected code cannot be sent again without touching it.
- * Exhausted and expired codes (H9, H12) only unlock the boxes for now (PO, 30/11/2026).
+ * Exhausted attempts (D2, H9) keep the last digits in red locked boxes (PO, 30/11/2026), show "Hiciste
+ * demasiados intentos" and the same "Pedir un código nuevo" as H8, and close the keyboard: the
+ * exhausted code cannot be sent again. Expired codes (H12) only unlock the boxes for now.
  * "Pedir otro código" and "Pedir un código nuevo" share one action (H10): while asking, everything
  * is disabled (C15); a new code empties the boxes, focuses box 1, shows "Te mandamos otro código."
  * for about 3 s and restarts the wait with the server time. A failure keeps the status and the boxes
@@ -64,6 +70,8 @@ export default function Code() {
   const [status, setStatus] = useState<CodeStatus>(initialCodeStatus);
   const codeInputRef = useRef<CodeInputHandle>(null);
   const mismatch = status.kind === 'mismatch' ? status : null;
+  // H8 and D2 (H9) share the red layout: footer "Cambiar mail" and "Pedir un código nuevo".
+  const red = isRedStatus(status);
   // Server time from the route, then from each new code (H10). `expiresAt` is stored by H12 / H13.
   const [resendAvailableAt, setResendAvailableAt] = useState(arrival.resendAvailableAt ?? 0);
   const [confirmationUntil, setConfirmationUntil] = useState<number | null>(null);
@@ -75,7 +83,10 @@ export default function Code() {
     // No celebration, sound or vibration (AuraClose owns those): just open the game.
     onSignedIn: signIn,
     onRejected: (result) => {
-      setStatus(statusAfterRejection(result));
+      const next = statusAfterRejection(result);
+      setStatus(next);
+      // D2 (H9): the boxes lock, so the numeric keyboard closes (C16).
+      if (next.kind === 'exhausted') Keyboard.dismiss();
     },
   });
   const verifying = verification.state.verifying;
@@ -99,16 +110,18 @@ export default function Code() {
   // When a request ends without signing in, focus goes back to the boxes with the keyboard open
   // (C16): the field is not editable while loading, so it may have lost it. After a new code the
   // boxes are emptied and box 1 gets the focus. Runs after the re-render that makes the field
-  // editable again.
+  // editable again. In D2 (H9) the boxes stay locked and the keyboard closed, also after a failed
+  // new-code request; `status` is the one set with the server answer (same batched render).
   const wasBusy = useRef(false);
   useEffect(() => {
     if (wasBusy.current && !busy) {
       if (clearAfterResend.current) codeInputRef.current?.clear();
-      else codeInputRef.current?.focus();
+      else if (refocusesAfterRequest(status)) codeInputRef.current?.focus();
       clearAfterResend.current = false;
     }
     wasBusy.current = busy;
-  }, [busy]);
+    // A status change alone does nothing: `wasBusy` is already false by then.
+  }, [busy, status]);
 
   // Any edit clears the red and the notice: back to Código (H7) with "Entrar".
   const changeCode = (next: string) => {
@@ -174,7 +187,7 @@ export default function Code() {
         <View style={styles.header}>
           <Button label="Volver" variant="neutral" icon={<ArrowLeftIcon />} onPress={goBack} disabled={busy} />
           {/* Not shown while red: "Cambiar mail" moves to the footer (PO, 26/11/2026). */}
-          {!mismatch && (
+          {!red && (
             // The ghost side padding is pulled back so the text lines up with the margin (reference C).
             <View style={{ marginRight: -space['space-6'] }}>
               {/* Same as Volver until H11 adds focus on the mail field (PO, 30/11/2026). */}
@@ -191,8 +204,8 @@ export default function Code() {
             Te mandamos un código de 6 dígitos a{' '}
             {/* Bold mail: Urbanist 800 is the only 800 face loaded (Nunito 800 is not). */}
             <Text style={{ fontFamily: fontFamily.display, color: colors.text }}>{arrival.email}</Text>.
-            {/* Dropped while red (H8, PO 26/11/2026). */}
-            {!mismatch && ' Puede tardar un minuto.'}
+            {/* Dropped while red (H8, H9; PO 26/11/2026). */}
+            {!red && ' Puede tardar un minuto.'}
           </Text>
         </View>
 
@@ -206,9 +219,10 @@ export default function Code() {
             mode={codeInputMode({ verifying, resending, status })}
             autoFocus
           />
-          {/* Status notice slot (C4, C5): mismatch (H8); D2 (H9) and expired (H12) later. Never replaced
+          {/* Status notice slot (C4, C5): mismatch (H8) or D2 (H9); expired (H12) later. Never replaced
               by the connection notice, which goes above the button. */}
           {mismatch && <InlineNotice tone="danger" title={MISMATCH_TITLE} body={attemptsLeftText(mismatch.attemptsLeft)} />}
+          {status.kind === 'exhausted' && <InlineNotice tone="danger" title={EXHAUSTED_TITLE} body={EXHAUSTED_BODY} />}
           {/* Wait or "Te mandamos otro código." (H10). Announced by `useResendCountdown` (C17), so it
               is not a live region. */}
           {countdown.text !== null && (
@@ -227,7 +241,7 @@ export default function Code() {
           {eventNotice === 'email-not-sent' && (
             <InlineNotice tone="danger" title={EMAIL_NOT_SENT_TITLE} body={EMAIL_NOT_SENT_BODY} />
           )}
-          {mismatch ? (
+          {red ? (
             <View style={{ gap: space['space-2'] }}>
               {/* The only `brand` while red; disabled while the wait runs, busy while asking (H10). */}
               <Button

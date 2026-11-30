@@ -16,6 +16,9 @@ export const RESEND_LABEL = 'Pedir otro código';
 export const CHANGE_EMAIL_LABEL = 'Cambiar mail';
 export const REQUEST_NEW_CODE_LABEL = 'Pedir un código nuevo';
 export const MISMATCH_TITLE = 'Ese código no coincide';
+/** D2 notice (H9, MVP case D): title and body split by the PO (C3). */
+export const EXHAUSTED_TITLE = 'Hiciste demasiados intentos';
+export const EXHAUSTED_BODY = 'Pedí un código nuevo para seguir.';
 
 /** Route params of `/code`: strings from the URL (H3 / H5 pass the server times as epoch ms). */
 export type CodeParams = {
@@ -173,17 +176,41 @@ export function attemptsLeftText(attemptsLeft: number): string {
  * Screen state driven by the server answer:
  * - `idle`: normal Código (H7), with "Entrar".
  * - `mismatch`: Código incorrecto (H8): red boxes, notice and "Pedir un código nuevo".
+ * - `exhausted`: D2 (H9): red locked boxes with the last digits, notice and "Pedir un código nuevo".
  */
-export type CodeStatus = { kind: 'idle' } | { kind: 'mismatch'; attemptsLeft: number };
+export type CodeStatus = { kind: 'idle' } | { kind: 'mismatch'; attemptsLeft: number } | { kind: 'exhausted' };
 
 export const initialCodeStatus: CodeStatus = { kind: 'idle' };
 
 /**
- * Status after the server rejected the code. Only `mismatch` changes the screen for now; exhausted
- * (H9) and expired (H12) keep the H7 look until those stories land (PO, 30/11/2026).
+ * Status after the server rejected the code. Expired (H12) keeps the H7 look until that story lands
+ * (PO, 30/11/2026).
  */
 export function statusAfterRejection(result: Exclude<VerifyCodeResult, { status: 'signed-in' }>): CodeStatus {
-  return result.status === 'mismatch' ? { kind: 'mismatch', attemptsLeft: result.attemptsLeft } : initialCodeStatus;
+  switch (result.status) {
+    case 'mismatch':
+      return { kind: 'mismatch', attemptsLeft: result.attemptsLeft };
+    case 'attempts-exhausted':
+      return { kind: 'exhausted' };
+    default:
+      return initialCodeStatus;
+  }
+}
+
+/**
+ * Red screens (H8, H9): red boxes and notice, "Pedir un código nuevo" as the main button, "Cambiar
+ * mail" only in the footer and no "Puede tardar un minuto." (PO, 26/11/2026).
+ */
+export function isRedStatus(status: CodeStatus): boolean {
+  return status.kind === 'mismatch' || status.kind === 'exhausted';
+}
+
+/**
+ * Whether focus (and the keyboard) goes back to the boxes when a check or a failed new-code request
+ * ends (C16). Not in D2: the boxes are locked and the keyboard stays closed (H9).
+ */
+export function refocusesAfterRequest(status: CodeStatus): boolean {
+  return status.kind !== 'exhausted';
 }
 
 /** Editing any digit clears the red and the notice: back to Código (H7). */
@@ -203,7 +230,8 @@ export function statusAfterResend(): CodeStatus {
 /**
  * Mode of `CodeInput` for the screen state. While a new code is requested the boxes are not
  * editable (C15): a red screen stays red (`locked`, PO 30/11/2026) and the normal one keeps its look
- * (`loading`). H9 and H12 add their statuses here as `locked`.
+ * (`loading`). D2 (H9) is always `locked`: the exhausted code cannot be sent again. H12 adds the
+ * expired status here as `locked`.
  */
 export function codeInputMode({
   verifying,
@@ -214,6 +242,7 @@ export function codeInputMode({
   resending: boolean;
   status: CodeStatus;
 }): CodeInputMode {
+  if (status.kind === 'exhausted') return 'locked';
   const red = status.kind === 'mismatch';
   if (resending) return red ? 'locked' : 'loading';
   if (verifying) return 'loading';

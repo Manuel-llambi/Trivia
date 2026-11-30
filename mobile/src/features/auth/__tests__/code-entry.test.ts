@@ -16,7 +16,9 @@ import {
   initialVerifyState,
   isCodeComplete,
   isCodeEditable,
+  isRedStatus,
   parseCodeParams,
+  refocusesAfterRequest,
   resendRemainingMs,
   resendWaitText,
   sanitizeCode,
@@ -191,8 +193,11 @@ describe('code status transitions', () => {
     expect(statusAfterRejection({ status: 'mismatch', attemptsLeft: 1 })).toEqual({ kind: 'mismatch', attemptsLeft: 1 });
   });
 
-  it('exhausted and expired keep the H7 look until H9 and H12', () => {
-    expect(statusAfterRejection({ status: 'attempts-exhausted' })).toEqual({ kind: 'idle' });
+  it('exhausted attempts open D2 (H9)', () => {
+    expect(statusAfterRejection({ status: 'attempts-exhausted' })).toEqual({ kind: 'exhausted' });
+  });
+
+  it('expired keeps the H7 look until H12', () => {
     expect(statusAfterRejection({ status: 'expired' })).toEqual({ kind: 'idle' });
   });
 
@@ -202,14 +207,37 @@ describe('code status transitions', () => {
 });
 
 describe('statusAfterResend', () => {
-  it('goes back to idle from a mismatch', () => {
+  it('goes back to idle from a mismatch or D2', () => {
     expect(statusAfterResend()).toEqual({ kind: 'idle' });
+  });
+});
+
+describe('isRedStatus', () => {
+  it('is red for a mismatch and for D2, not at rest', () => {
+    expect(isRedStatus({ kind: 'idle' })).toBe(false);
+    expect(isRedStatus({ kind: 'mismatch', attemptsLeft: 2 })).toBe(true);
+    expect(isRedStatus({ kind: 'exhausted' })).toBe(true);
+  });
+});
+
+describe('refocusesAfterRequest', () => {
+  it('gives the focus back except in D2, where the keyboard stays closed', () => {
+    expect(refocusesAfterRequest({ kind: 'idle' })).toBe(true);
+    expect(refocusesAfterRequest({ kind: 'mismatch', attemptsLeft: 2 })).toBe(true);
+    expect(refocusesAfterRequest({ kind: 'exhausted' })).toBe(false);
   });
 });
 
 describe('codeInputMode', () => {
   const idle = { kind: 'idle' } as const;
   const mismatch = { kind: 'mismatch', attemptsLeft: 3 } as const;
+  const exhausted = { kind: 'exhausted' } as const;
+
+  it('is always locked in D2 (H9)', () => {
+    expect(codeInputMode({ verifying: false, resending: false, status: exhausted })).toBe('locked');
+    expect(codeInputMode({ verifying: true, resending: false, status: exhausted })).toBe('locked');
+    expect(codeInputMode({ verifying: false, resending: true, status: exhausted })).toBe('locked');
+  });
 
   it('is editing at rest and error while red', () => {
     expect(codeInputMode({ verifying: false, resending: false, status: idle })).toBe('editing');
