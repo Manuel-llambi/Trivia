@@ -15,7 +15,8 @@ Fase solo frontend: datos simulados detrás de un puerto, sin Supabase.
 | H9 - Avisar que se agotaron los intentos (D2) | hecha (sin retomar D2 al reabrir la app, que es H13, ni foco de "Cambiar mail", que es H11) | Código `mobile/src/app/code.tsx` | modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/__tests__/code-entry.test.ts` | Ver detalle abajo. |
 | H10 - Pedir otro código | hecha (sin D2, que es H9, ni vencido, que es H12) | Código `mobile/src/app/code.tsx` | `src/features/auth/resend-code-source.ts`, `src/features/auth/resend-code.ts`, `src/features/auth/mock-resend-code-source.ts`, `src/features/auth/use-resend-code.ts`, `src/features/auth/__tests__/resend-code.test.ts`; modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/features/auth/use-resend-countdown.ts`, `src/features/auth/use-verify-code.ts`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts` | Ver detalle abajo. |
 | H11 - Cambiar el mail desde la pantalla del código | hecha (foco del lector de pantalla pendiente de prueba en teléfono; guardar el pendiente al cerrar la app es H13) | Código `mobile/src/app/code.tsx`, Crear cuenta `mobile/src/app/sign-up.tsx`, Iniciar sesión `mobile/src/app/sign-in.tsx` | `src/features/auth/change-email-intent.ts`, `src/features/auth/pending-code.ts`, `src/features/auth/__tests__/change-email-intent.test.ts`, `src/features/auth/__tests__/pending-code.test.ts`; modificados `src/app/code.tsx`, `src/app/sign-up.tsx`, `src/app/sign-in.tsx`, `src/features/auth/mock-verify-code-source.ts`, `src/features/auth/mock-sign-up-code-source.ts`, `src/features/auth/mock-sign-in-code-source.ts`, `src/features/auth/__tests__/verify-code.test.ts`, `src/features/auth/__tests__/sign-up-code-request.test.ts`, `src/features/auth/__tests__/sign-in.test.ts` | Ver detalle abajo. Cambia qué código entra en los escenarios manuales de H7 a H10 (ver "Escenarios que cambian"). |
-| H12 - Avisar que el código venció | hecha | Código `mobile/src/app/code.tsx` | modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/__tests__/code-entry.test.ts` | Ver detalle abajo. Solo con la respuesta del servidor al verificar; `expiresAt` sigue sin guardarse (H13). |
+| H12 - Avisar que el código venció | hecha | Código `mobile/src/app/code.tsx` | modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/__tests__/code-entry.test.ts` | Ver detalle abajo. Solo con la respuesta del servidor al verificar; `expiresAt` se guarda desde H13. |
+| H13 - Seguir con la sesión iniciada al volver a abrir la app | hecha (sesión cerrada en medio del uso conectada solo al Inicio) | Arranque `mobile/src/app/_layout.tsx`; Código, Crear cuenta, Iniciar sesión e Inicio | `src/features/auth/startup-route.ts`, `src/features/auth/session-store.ts`, `src/features/auth/pending-code-store.ts`, `src/features/auth/async-storage-auth-stores.ts`, `src/features/auth/session-closed.ts`, `src/features/auth/mock-session-server.ts`, `src/features/auth/__tests__/startup-route.test.ts`; modificados `src/app/_layout.tsx`, `src/app/code.tsx`, `src/app/sign-up.tsx`, `src/app/sign-in.tsx`, `src/app/index.tsx`, `src/features/auth/pending-code.ts`, `src/features/auth/code-entry.ts`, `src/features/auth/session-source.ts`, `src/features/auth/mock-session-source.ts`, `src/features/auth/use-session-gate.ts`, `src/features/auth/auth-session.tsx`, `src/features/auth/mock-verify-code-source.ts`, `src/features/home/use-home-header.ts`, `src/features/home/use-match-cards.ts`, `src/features/home/mock-home-header-source.ts`, `src/features/home/mock-match-cards-source.ts` y sus pruebas | Ver detalle abajo. Sin `expo-secure-store` en esta fase. |
 
 ## H1: detalle (26/11/2026)
 
@@ -27,7 +28,7 @@ En `mobile/src/features/auth/mock-session-source.ts`, cambiar `MOCK_SESSION_SCEN
 
 - `_layout.tsx` usa dos `Stack.Protected`: el juego (Inicio, Detalle, Sorteo, Pregunta, Resumen, Fin de partida) con `guard={signedIn}` y Entrada con `guard={!signedIn}`. Entrada es la raíz de su pila: el volver de Android cierra la app.
 - La pantalla de arranque (splash) sigue visible hasta conocer la sesión (simulada), así Entrada no parpadea antes del Inicio.
-- Si la sesión simulada no se puede leer, abre Entrada. Es provisorio hasta H13.
+- Si la sesión simulada no se puede leer, abre Entrada. H13 lo mantiene: datos ilegibles equivalen a una instalación nueva.
 
 ### Decisiones provisorias (aprobadas el 26/11/2026)
 
@@ -46,7 +47,7 @@ En `mobile/src/features/auth/mock-session-source.ts`, cambiar `MOCK_SESSION_SCEN
 - **Modo oscuro:** no hay referencia. `forest` (#2f4034) queda cerca de `bg`. Revisar en el teléfono que el bloque superior se siga distinguiendo.
 - Confirmar con el PO el peso del tagline, el tamaño de la bajada y el radio del bloque.
 - ~~Conectar "Empezar" a Crear cuenta (H2) e "Iniciar sesión" a Iniciar sesión (H5).~~ Hecho: "Empezar" en H2 e "Iniciar sesión" en H5 (27/11/2026).
-- H13 reemplaza la decisión simulada: código pendiente, sesión vencida y sin conexión.
+- ~~H13 reemplaza la decisión simulada: código pendiente, sesión vencida y sin conexión.~~ Hecho en H13 (30/11/2026).
 - Revisar en un teléfono chico (iPhone SE) que todo entre. La pantalla se puede desplazar si no entra.
 
 ### Verificación
@@ -701,3 +702,63 @@ No hay constantes nuevas.
 - `npx tsc --noEmit`: sin errores.
 - `npx expo lint`: sin errores ni advertencias.
 - `npx jest --runInBand`: 30 suites, 533 pruebas, todas pasan (2 nuevas en `code-entry.test.ts` y 1 reemplazada).
+
+## H13: detalle (30/11/2026)
+
+### Cómo probar
+
+`MOCK_SESSION_SCENARIO` en `mobile/src/features/auth/mock-session-source.ts`. El valor por defecto, `'stored'`, usa lo que el teléfono guardó de verdad (`AsyncStorage`): la sesión al entrar con un código y el código pendiente con cada pedido y cada respuesta del servidor. Los demás valores fuerzan un caso sin leer lo guardado: `'signed-in'`, `'signed-out'`, `'pending-code'`, `'pending-code-exhausted'` (D2), `'pending-code-expired'`, `'session-closed'` y `'offline'`.
+
+Antes de H13 el valor por defecto era `'signed-out'`. Con `'stored'`, la primera vez (o tras reinstalar) abre Entrada; después de entrar con un código abre el Inicio en cada apertura. Para volver a ver Entrada: borrar los datos de Expo Go o usar `'signed-out'`.
+
+### Qué hace
+
+- Decisión al abrir (`decideStartupRoute`), local y sin esperar al servidor: sesión guardada, Inicio; si no, código pendiente cuyo `expiresAt` (del servidor) todavía no pasó, Código en el estado guardado; si no, Entrada. Sin constante de 10 min en la app (PO, 30/11/2026).
+- Código retomado: es la raíz de la pila, con mail, origen y horas guardadas. Con `attemptsLeft === 0` abre D2 bloqueado con casillas vacías en rojo; con cualquier otro valor, Código normal sin aviso (los intentos se ven en el próximo error; PO, 30/11/2026). Sin conexión funciona igual y al enviar muestra el error del DS sin gastar intentos.
+- El pendiente se guarda con cada envío (formularios y reenvío, que reinician hora e intentos) y con cada respuesta del servidor al verificar (`pendingAfterVerify`). Al entrar se borra.
+- Sesión cerrada: un pedido de datos que responde "sesión cerrada" (`SessionClosedError`) llama a `closeSession()`. Se borra la sesión y las pantallas del juego redirigen a Iniciar sesión con el mail y "Tu sesión se cerró. Entrá de nuevo con tu mail." Solo esa respuesta cierra la sesión; un error de conexión nunca.
+- Sin conexión con sesión: el Inicio abre igual y cada bloque muestra su error con "Reintentar".
+
+### Ruteo (paso 5)
+
+Verificado en la documentación de Expo Router SDK 58 ("Protected routes") y en el código instalado de `expo-router`: `Stack.Protected` acepta `redirectTo` desde SDK 58, y una pantalla protegida dibuja un `Redirect` (un reemplazo). El grupo del juego usa `redirectTo` con el destino que decidió H13 (Entrada, Código retomado o Iniciar sesión con el aviso). Así ese destino queda como raíz de la pila y Entrada nunca se dibuja antes. Se descartó `router.replace` bajo el splash: Entrada se habría montado debajo y habría que sincronizar a mano cuándo ocultar el splash. El splash nativo sigue visible hasta conocer el destino, sin pantalla extra.
+
+### Escenarios para probar a mano
+
+1. `'stored'`: Entrada → Iniciar sesión → mail → Código. Cerrar la app del todo (sacarla de recientes) y abrirla: Código con el mismo mail y la espera de reenvío que quedaba.
+2. Con el código abierto, poner un código equivocado (por ejemplo `000000`) dos veces, cerrar y abrir: Código normal sin aviso. Otro código equivocado muestra "Te quedan 2 intentos."
+3. Agotar los intentos (D2), cerrar y abrir: D2 bloqueado con casillas vacías. "Pedir un código nuevo" sale de D2.
+4. Entrar con el código vigente (`123456` el primero), cerrar y abrir: Inicio sin parpadeo de Entrada.
+5. Modo avión con sesión guardada (o `'offline'`): Inicio con los bloques en error y "Reintentar". Con código pendiente: Código retomado; al enviar, error de conexión sin gastar intentos (con el simulado de verificación hay que forzarlo con `MOCK_VERIFY_CODE_FAIL`).
+6. Esperar más de 10 min con un código pendiente (o usar `'pending-code-expired'`): Entrada.
+7. `'session-closed'`: el Inicio abre y, al responder el primer pedido, pasa a Iniciar sesión con `ya@mail.com` y el aviso neutro. Entrar de nuevo con un código vuelve al Inicio.
+8. `'offline'`: "Reintentar" sigue fallando y la sesión no se cierra.
+9. Modo oscuro y movimiento reducido: sin transición extra al abrir.
+
+### Decisiones
+
+- **Sin `expo-secure-store` en esta fase** (PO, 30/11/2026). La sesión simulada es un marcador más el mail, sin token, en `AsyncStorage` detrás del puerto `SessionStore`. El esquema cifrado (clave en `expo-secure-store` y sesión cifrada en `AsyncStorage`) se aplica al conectar Supabase.
+- Datos guardados ilegibles o de otra versión se leen como "nada guardado" (Entrada).
+- Un error al escribir en el teléfono no cambia la pantalla: solo se pierde la retoma al reabrir.
+- El simulado de verificación retoma el código con los intentos guardados (`resumeCode`), así los intentos siguen contándose desde el último valor.
+- La respuesta "vencido" del servidor deja el pendiente como estaba: su `expiresAt` ya pasó, así que no se retoma.
+
+### Desvíos del plan
+
+- Sin paso 0 ni marcador de instalación (sin SecureStore no hacen falta).
+- Paso 5 con `redirectTo` en lugar de `router.replace`.
+- D2 retomado sin los últimos dígitos (no se guardan): diferencia con H9, aprobada.
+
+### Pendientes
+
+- **Al conectar SecureStore real:** en iOS el llavero puede sobrevivir a una desinstalación (documentación de Expo SDK 58). Para cumplir "reinstalar = Entrada" habrá que resolverlo, por ejemplo con un marcador de instalación en `AsyncStorage` que borre el llavero si falta.
+- Sesión cerrada en medio del uso: conectada solo al Inicio (encabezado y tarjetas). Falta en los demás puertos del juego: Detalle de partida, Sorteo de tema, Pregunta, Resumen del día y Fin de partida (incluido `usePendingMatchEnds` del Inicio).
+- Qué pasa con una respuesta en curso cuando la sesión se cierra (riesgo 4 del mapa): sin definir; hoy no se manda nada y se va a Iniciar sesión.
+- Probar en un teléfono que Código retomado como raíz no muestre transición y que el volver de Android abra el formulario de origen.
+- Con `'stored'`, el Inicio usa la cuenta simulada de siempre ("Manuel"), aunque se haya entrado con otro mail.
+
+### Verificación
+
+- `npx tsc --noEmit`: sin errores.
+- `npx expo lint`: sin errores ni advertencias.
+- `npx jest --runInBand`: 31 suites, 566 pruebas, todas pasan (nuevas o ampliadas: `startup-route.test.ts`, `pending-code.test.ts`, `code-entry.test.ts`, `verify-code.test.ts`).

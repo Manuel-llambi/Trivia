@@ -1,3 +1,4 @@
+import { mockSessionServerError } from '@/features/auth/mock-session-server';
 import { mockExpulsionFor } from '@/features/expulsion/mock-expulsion-registry';
 import {
   isMockFastMode,
@@ -33,6 +34,8 @@ import type { HomeMatch, MatchCardData, MatchCardsSource, PlayedTodayCardData } 
  * - MOCK_DELAY_MS: how long the loading skeleton stays on screen.
  * - MOCK_FAIL: true to show the error block (tap "Reintentar").
  * - MOCK_FAIL_FIRST_ATTEMPTS: fail only the first N calls, so retry succeeds afterwards.
+ * - H13: the account session scenario (`MOCK_SESSION_SCENARIO` in `mock-session-source.ts`) can make
+ *   every call answer "session closed" or fail with no connection.
  */
 export type MockScenario =
   | 'winning'
@@ -290,6 +293,11 @@ export function createMockMatchCardsSource({
         attempts += 1;
         const shouldFail = fail || attempts <= failFirstAttempts;
         setTimeout(() => {
+          const sessionError = mockSessionServerError();
+          if (sessionError) {
+            reject(sessionError);
+            return;
+          }
           if (shouldFail) {
             reject(new Error('Mock match cards source failure'));
             return;

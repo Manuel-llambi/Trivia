@@ -29,6 +29,8 @@ export type CodeParams = {
   flow?: string | string[];
   resendAvailableAt?: string | string[];
   expiresAt?: string | string[];
+  /** Only when Código is resumed after reopening the app (H13): last attempts the server reported. */
+  attemptsLeft?: string | string[];
 };
 
 export type CodeArrival = {
@@ -41,6 +43,11 @@ export type CodeArrival = {
    * expired notice (H12) only follows the server answer to a check.
    */
   expiresAt: number | null;
+  /**
+   * Resumed Código (H13): the last attempts the server reported, `null` when unknown. Only `0`
+   * changes the screen (D2, locked); any other value opens the normal Código (PO, 30/11/2026).
+   */
+  attemptsLeft: number | null;
 };
 
 const parseTime = (value: CodeParams['resendAvailableAt']): number | null => {
@@ -58,6 +65,7 @@ export function parseCodeParams(params: CodeParams): CodeArrival {
     flow: params.flow === 'sign-up' ? 'sign-up' : 'sign-in',
     resendAvailableAt: parseTime(params.resendAvailableAt),
     expiresAt: parseTime(params.expiresAt),
+    attemptsLeft: parseTime(params.attemptsLeft),
   };
 }
 
@@ -72,6 +80,15 @@ export function codeRouteParams(sent: CodeSent, flow: CodeFlow) {
     resendAvailableAt: String(sent.resendAvailableAt),
     expiresAt: String(sent.expiresAt),
   };
+}
+
+/**
+ * Params for `/code` when the app reopens on a pending code (H13): the stored server times and,
+ * once the server reported any, the attempts left.
+ */
+export function resumeCodeParams(pending: CodeSent & { flow: CodeFlow; attemptsLeft: number | null }) {
+  const params = codeRouteParams(pending, pending.flow);
+  return pending.attemptsLeft === null ? params : { ...params, attemptsLeft: String(pending.attemptsLeft) };
 }
 
 /** Keeps digits only (paste, keyboard autofill) and at most `CODE_LENGTH` of them. */
@@ -192,6 +209,15 @@ export type CodeStatus =
   | { kind: 'expired' };
 
 export const initialCodeStatus: CodeStatus = { kind: 'idle' };
+
+/**
+ * First status of the screen. A resumed code with no attempts left opens in D2, locked, with empty
+ * boxes (H13, PO punto 3: the digits are not stored). With attempts left it opens the normal Código,
+ * with no notice: the attempts show on the next wrong code (PO, 30/11/2026).
+ */
+export function initialStatusFor(arrival: Pick<CodeArrival, 'attemptsLeft'>): CodeStatus {
+  return arrival.attemptsLeft === 0 ? { kind: 'exhausted' } : initialCodeStatus;
+}
 
 /** Status after the server rejected the code. Each answer has its own status (H8, H9, H12). */
 export function statusAfterRejection(result: Exclude<VerifyCodeResult, { status: 'signed-in' }>): CodeStatus {

@@ -4,6 +4,7 @@ import {
   attemptsLeftText,
   beginVerify,
   initialCodeStatus,
+  initialStatusFor,
   statusAfterEdit,
   statusAfterRejection,
   statusAfterResend,
@@ -22,6 +23,7 @@ import {
   refocusesAfterRequest,
   resendRemainingMs,
   resendWaitText,
+  resumeCodeParams,
   sanitizeCode,
   shouldAnnounceCountdown,
 } from '../code-entry';
@@ -30,16 +32,23 @@ describe('parseCodeParams', () => {
   it('reads mail, flow and server times', () => {
     expect(
       parseCodeParams({ email: 'lucho@mail.com', flow: 'sign-up', resendAvailableAt: '60000', expiresAt: '600000' }),
-    ).toEqual({ email: 'lucho@mail.com', flow: 'sign-up', resendAvailableAt: 60_000, expiresAt: 600_000 });
+    ).toEqual({ email: 'lucho@mail.com', flow: 'sign-up', resendAvailableAt: 60_000, expiresAt: 600_000, attemptsLeft: null });
   });
 
   it('falls back to sign-in, empty mail and no times when params are missing or invalid', () => {
-    expect(parseCodeParams({})).toEqual({ email: '', flow: 'sign-in', resendAvailableAt: null, expiresAt: null });
+    expect(parseCodeParams({})).toEqual({
+      email: '',
+      flow: 'sign-in',
+      resendAvailableAt: null,
+      expiresAt: null,
+      attemptsLeft: null,
+    });
     expect(parseCodeParams({ flow: 'other', resendAvailableAt: 'soon', expiresAt: ['1', '2'] })).toEqual({
       email: '',
       flow: 'sign-in',
       resendAvailableAt: null,
       expiresAt: null,
+      attemptsLeft: null,
     });
   });
 });
@@ -53,7 +62,35 @@ describe('codeRouteParams', () => {
       flow: 'sign-in',
       resendAvailableAt: 60_000,
       expiresAt: 600_000,
+      attemptsLeft: null,
     });
+  });
+});
+
+describe('resumeCodeParams (H13)', () => {
+  const pending = { email: 'ya@mail.com', flow: 'sign-in' as const, expiresAt: 600_000, resendAvailableAt: 60_000 };
+
+  it('resumes a fresh code without attempts', () => {
+    const params = resumeCodeParams({ ...pending, attemptsLeft: null });
+    expect(params).toEqual({ email: 'ya@mail.com', flow: 'sign-in', resendAvailableAt: '60000', expiresAt: '600000' });
+    expect(parseCodeParams(params).attemptsLeft).toBeNull();
+  });
+
+  it('carries the attempts the server reported, D2 included', () => {
+    expect(parseCodeParams(resumeCodeParams({ ...pending, attemptsLeft: 3 })).attemptsLeft).toBe(3);
+    expect(parseCodeParams(resumeCodeParams({ ...pending, attemptsLeft: 0 })).attemptsLeft).toBe(0);
+  });
+});
+
+describe('initialStatusFor (H13)', () => {
+  it('opens D2 locked when the server reported no attempts left', () => {
+    expect(initialStatusFor({ attemptsLeft: 0 })).toEqual({ kind: 'exhausted' });
+    expect(isLockedStatus(initialStatusFor({ attemptsLeft: 0 }))).toBe(true);
+  });
+
+  it('opens the normal Código otherwise, with no notice (PO, 30/11/2026)', () => {
+    expect(initialStatusFor({ attemptsLeft: null })).toEqual(initialCodeStatus);
+    expect(initialStatusFor({ attemptsLeft: 3 })).toEqual(initialCodeStatus);
   });
 });
 

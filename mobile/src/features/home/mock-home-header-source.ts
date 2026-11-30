@@ -1,3 +1,5 @@
+import { mockSessionServerError } from '@/features/auth/mock-session-server';
+
 import type { HomeHeaderData, HomeHeaderSource } from './home-header-source';
 
 /**
@@ -6,6 +8,8 @@ import type { HomeHeaderData, HomeHeaderSource } from './home-header-source';
  * - MOCK_DELAY_MS: how long the loading skeleton stays on screen.
  * - MOCK_FAIL: true to show the error pill (tap it to retry).
  * - MOCK_FAIL_FIRST_ATTEMPTS: fail only the first N calls, so retry succeeds afterwards.
+ * - H13: the account session scenario (`MOCK_SESSION_SCENARIO` in `mock-session-source.ts`) can make
+ *   every call answer "session closed" or fail with no connection.
  */
 export const MOCK_DELAY_MS = 800;
 export const MOCK_FAIL = false;
@@ -40,7 +44,9 @@ export function createMockHomeHeaderSource({
         attempts += 1;
         const shouldFail = fail || attempts <= failFirstAttempts;
         setTimeout(() => {
-          if (shouldFail) reject(new Error('Mock home header source failure'));
+          const sessionError = mockSessionServerError();
+          if (sessionError) reject(sessionError);
+          else if (shouldFail) reject(new Error('Mock home header source failure'));
           else resolve(data);
         }, delayMs);
       }),

@@ -89,6 +89,31 @@ describe('mailCode (H11)', () => {
   });
 });
 
+describe('resumeCode (H13)', () => {
+  const options = { delayMs: 0, fail: false, failFirstAttempts: 0 };
+
+  it('keeps counting from the attempts the server last reported', async () => {
+    const source = createMockVerifyCodeSource(options);
+    source.resumeCode(3);
+    await expect(source.verifyCode(request('000000'))).resolves.toEqual({ status: 'mismatch', attemptsLeft: 2 });
+    await expect(source.verifyCode(request('123456'))).resolves.toEqual({ status: 'signed-in' });
+  });
+
+  it('stays exhausted when resumed in D2, and a new code voids it', async () => {
+    const source = createMockVerifyCodeSource(options);
+    source.resumeCode(0);
+    await expect(source.verifyCode(request('123456'))).resolves.toEqual({ status: 'attempts-exhausted' });
+    source.mailCode();
+    await expect(source.verifyCode(request('654321'))).resolves.toEqual({ status: 'signed-in' });
+  });
+
+  it('starts with the full limit when no attempts were reported', async () => {
+    const source = createMockVerifyCodeSource(options);
+    source.resumeCode(null);
+    await expect(source.verifyCode(request('000000'))).resolves.toEqual({ status: 'mismatch', attemptsLeft: 4 });
+  });
+});
+
 describe('issueNewCode (H10)', () => {
   const options = { delayMs: 0, fail: false, failFirstAttempts: 0 };
 

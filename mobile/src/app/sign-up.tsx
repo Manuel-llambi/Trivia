@@ -20,6 +20,7 @@ import {
   formSendAction,
   getPendingCode,
   pendingAfterResend,
+  pendingAfterSend,
   setPendingCode,
   sharesPendingMail,
   type FormSendAction,
@@ -78,15 +79,10 @@ export default function SignUp() {
 
   const codeRequest = useSignUpCodeRequest(mockSignUpCodeSource, {
     onCodeSent: (sent) => {
-      rememberPending({
-        email: sent.email,
-        flow: 'sign-up',
-        nickname: sentNickname.current,
-        resendAvailableAt: sent.resendAvailableAt,
-      });
+      // Kept with the server times, so closing the app resumes Código (H13).
+      rememberPending(pendingAfterSend({ ...sent, flow: 'sign-up', nickname: sentNickname.current }));
       // Código (H7), without celebration (instant with reduced motion, set in the root layout).
       // Push, so this form stays mounted underneath and Volver finds it as typed (H11).
-      // Keeping the send time to resume Código after closing the app is H13.
       router.push({ pathname: '/code', params: codeRouteParams(sent, 'sign-up') });
     },
     onEmailHasAccount: (email) => {

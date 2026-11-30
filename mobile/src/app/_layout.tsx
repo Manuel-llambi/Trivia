@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 
 import { AuthSessionProvider } from '@/features/auth/auth-session';
 import { mockSessionSource } from '@/features/auth/mock-session-source';
+import { signedOutHref, type SignedOutDestination } from '@/features/auth/startup-route';
 import { useSessionGate } from '@/features/auth/use-session-gate';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { ThemeProvider, useTheme } from '@/theme';
@@ -15,18 +16,23 @@ import { ThemeProvider, useTheme } from '@/theme';
 SplashScreen.preventAutoHideAsync();
 
 /**
- * Two guarded groups: the game needs a session, the welcome screen (and later the rest of the
- * sign-up / sign-in flow) is only for players without one. Each group's first screen becomes the
- * root of the stack, so the Android back button closes the app from there.
+ * Two guarded groups: the game needs a session, the sign-up / sign-in flow is only for players
+ * without one. Each group's first screen becomes the root of the stack, so the Android back button
+ * closes the app from there.
+ *
+ * Without a session, the game screens redirect (`redirectTo`, Expo Router SDK 58) to the first
+ * screen H13 decided: Entrada, Código resumed after reopening the app, or Iniciar sesión with
+ * "Tu sesión se cerró." when the server closed the session. A guarded screen renders a `Redirect`
+ * (a replace), so that screen is the stack root and Entrada is never drawn first.
  */
-function ThemedStack({ signedIn }: { signedIn: boolean }) {
+function ThemedStack({ signedIn, signedOut }: { signedIn: boolean; signedOut: SignedOutDestination }) {
   const { colors, scheme } = useTheme();
   const reducedMotion = useReducedMotion();
   return (
     <>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
-        <Stack.Protected guard={signedIn}>
+        <Stack.Protected guard={signedIn} redirectTo={signedOutHref(signedOut)}>
           <Stack.Screen name="index" />
           <Stack.Screen name="match/[id]" />
           <Stack.Screen name="topic/[matchId]" />
@@ -49,21 +55,21 @@ function ThemedStack({ signedIn }: { signedIn: boolean }) {
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Urbanist_800ExtraBold, Nunito_600SemiBold });
   const session = useSessionGate(mockSessionSource);
-  // The splash stays until the session is known too, so the welcome screen never flashes (H13).
+  // The splash stays until the first screen is known too, so the welcome screen never flashes (H13).
   const ready = (fontsLoaded || fontError !== null) && session.status === 'ready';
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
 
-  if (!ready) return null;
+  if (!ready || session.status !== 'ready') return null;
 
   return (
     <ThemeProvider>
       {/* A valid code (H7) flips the guards at runtime: the welcome group leaves the history and */}
       {/* the navigator redirects to the home, its anchor (Expo Router "Protected routes"). */}
-      <AuthSessionProvider signIn={session.signIn}>
-        <ThemedStack signedIn={session.signedIn} />
+      <AuthSessionProvider signIn={session.signIn} closeSession={session.closeSession}>
+        <ThemedStack signedIn={session.session !== null} signedOut={session.signedOut} />
       </AuthSessionProvider>
     </ThemeProvider>
   );

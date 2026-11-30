@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SegmentedControl } from '@/components/ds/segmented-control';
 import { HomeHeader } from '@/components/home/home-header';
 import { MatchCardsSection } from '@/components/home/match-cards-section';
+import { useAuthSession } from '@/features/auth/auth-session';
 import { DEFAULT_HOME_TAB, HOME_TABS, type HomeTab } from '@/features/home/home-tabs';
 import { mockHomeHeaderSource } from '@/features/home/mock-home-header-source';
 import { mockMatchCardsSource } from '@/features/home/mock-match-cards-source';
@@ -20,8 +21,10 @@ import { useTheme } from '@/theme';
 export default function Index() {
   const { colors, space } = useTheme();
   const insets = useSafeAreaInsets();
-  const { state, retry } = useHomeHeader(mockHomeHeaderSource);
-  const matchCards = useMatchCards(mockMatchCardsSource);
+  // The server closed the session (H13): the guards send the player to Iniciar sesión with the mail.
+  const { closeSession } = useAuthSession();
+  const { state, retry } = useHomeHeader(mockHomeHeaderSource, { onSessionClosed: closeSession });
+  const matchCards = useMatchCards(mockMatchCardsSource, { onSessionClosed: closeSession });
   const [tab, setTab] = useState<HomeTab>(DEFAULT_HOME_TAB);
 
   // Coming back from a match: the server may now report it out (H18), played or closed, so the

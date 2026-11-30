@@ -19,6 +19,8 @@ import type { VerifyCodeRequest, VerifyCodeResult, VerifyCodeSource } from './ve
  * working; attempts go back to 5 and the scenario goes back to 'by-data' (so 'expired' and
  * 'attempts-exhausted' only apply to the first code and D2 / expired can be left).
  *
+ * Resumed code (H13): `resumeCode()` keeps the first valid code with the stored attempts.
+ *
  * Code mailed from a form (H3 / H5, H11): `mailCode()`. The first mailed code of the app run is the
  * first of MOCK_VALID_CODES; from the second one on it works like `issueNewCode()`, so changing the
  * mail (or sending again) and asking another code voids the previous one.
@@ -72,6 +74,11 @@ export type MockVerifyCodeSource = VerifyCodeSource & {
   issueNewCode(): void;
   /** A form mailed a code (H3 / H5): nothing on the first one, `issueNewCode()` from then on. */
   mailCode(): void;
+  /**
+   * The app reopened on a pending code (H13): it stays the current one (first of MOCK_VALID_CODES)
+   * with the attempts the server last reported (`null`: the full limit). The next mailed code voids it.
+   */
+  resumeCode(attemptsLeft: number | null): void;
 };
 
 export function createMockVerifyCodeSource({
@@ -101,6 +108,10 @@ export function createMockVerifyCodeSource({
     mailCode: () => {
       if (mailed) issueNewCode();
       else mailed = true;
+    },
+    resumeCode: (reported) => {
+      mailed = true;
+      attemptsLeft = reported === null ? maxAttempts : Math.min(reported, maxAttempts);
     },
     verifyCode: (request) => {
       calls += 1;

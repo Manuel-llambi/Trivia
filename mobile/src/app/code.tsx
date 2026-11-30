@@ -21,7 +21,7 @@ import {
   EXHAUSTED_TITLE,
   EXPIRED_BODY,
   EXPIRED_TITLE,
-  initialCodeStatus,
+  initialStatusFor,
   isCodeComplete,
   isLockedStatus,
   isRedStatus,
@@ -38,7 +38,13 @@ import {
 } from '@/features/auth/code-entry';
 import { mockResendCodeSource } from '@/features/auth/mock-resend-code-source';
 import { mockVerifyCodeSource } from '@/features/auth/mock-verify-code-source';
-import { clearPendingCode, getPendingCode, pendingAfterResend, setPendingCode } from '@/features/auth/pending-code';
+import {
+  clearPendingCode,
+  getPendingCode,
+  pendingAfterResend,
+  pendingAfterVerify,
+  setPendingCode,
+} from '@/features/auth/pending-code';
 import { RESEND_CONFIRMATION_MS, visibleEventNotice } from '@/features/auth/resend-code';
 import { EMAIL_NOT_SENT_BODY, EMAIL_NOT_SENT_TITLE } from '@/features/auth/sign-up-code-request';
 import { useResendCode } from '@/features/auth/use-resend-code';
@@ -50,7 +56,10 @@ import { useTheme } from '@/theme';
  * Código (H7): six boxes for the mailed code, the resend wait and "Entrar".
  *
  * Params (from H3 / H5): `email` (normalized), `flow` (`sign-up` | `sign-in`, which form asked for
- * the code), `resendAvailableAt` and `expiresAt` (server times, epoch ms).
+ * the code), `resendAvailableAt` and `expiresAt` (server times, epoch ms). When the app reopens on a
+ * pending code (H13) it is the stack root with the stored values and, once the server reported
+ * any, `attemptsLeft`: `0` opens D2 locked with empty boxes; any other value the normal Código.
+ * Every server answer is kept with the pending code (`pending-code.ts`), so reopening resumes it.
  *
  * The code is sent by itself on the sixth digit; "Entrar" is the backup. While checking, everything
  * that could leave or resend is disabled (C15). A valid code opens the game with no celebration:
@@ -77,13 +86,13 @@ export default function Code() {
   const insets = useSafeAreaInsets();
   const arrival = parseCodeParams(useLocalSearchParams<CodeParams>());
   const [code, setCode] = useState('');
-  const [status, setStatus] = useState<CodeStatus>(initialCodeStatus);
+  const [status, setStatus] = useState<CodeStatus>(() => initialStatusFor(arrival));
   const codeInputRef = useRef<CodeInputHandle>(null);
   const mismatch = status.kind === 'mismatch' ? status : null;
   // H8, D2 (H9) and expired (H12) share the red layout: footer "Cambiar mail" and "Pedir un código nuevo".
   const red = isRedStatus(status);
   // Server time from the route, then from each new code (H10). `expiresAt` is not used here: the
-  // expired notice follows the server answer (H12); reopening the app with it is H13.
+  // expired notice follows the server answer (H12); only reopening the app reads it (H13).
   const [resendAvailableAt, setResendAvailableAt] = useState(arrival.resendAvailableAt ?? 0);
   const [confirmationUntil, setConfirmationUntil] = useState<number | null>(null);
   const countdown = useResendCountdown(resendAvailableAt, confirmationUntil);
@@ -94,9 +103,11 @@ export default function Code() {
     // No celebration, sound or vibration (AuraClose owns those): just open the game.
     onSignedIn: () => {
       clearPendingCode();
-      signIn();
+      signIn(arrival.email);
     },
     onRejected: (result) => {
+      // The attempts the server reported survive closing the app (H13, PO punto 3).
+      setPendingCode(pendingAfterVerify(getPendingCode(), arrival, result));
       const next = statusAfterRejection(result);
       setStatus(next);
       // D2 (H9) and expired (H12): the boxes lock, so the numeric keyboard closes (C16).
