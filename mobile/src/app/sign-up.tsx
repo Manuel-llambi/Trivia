@@ -11,6 +11,7 @@ import { TextField, type TextFieldHandle } from '@/components/ds/text-field';
 import { ConnectionError } from '@/components/sign-up/connection-error';
 import { LegalNotice } from '@/components/sign-up/legal-notice';
 import { LEGAL_LINKS } from '@/features/auth/auth-config';
+import { codeRouteParams } from '@/features/auth/code-entry';
 import { EMAIL_HAS_ACCOUNT_NOTICE, SEND_CODE_LABEL, SIGN_IN_LABEL } from '@/features/auth/email-has-account';
 import { mockSignUpCodeSource } from '@/features/auth/mock-sign-up-code-source';
 import { EMAIL_NOT_SENT_BODY, EMAIL_NOT_SENT_TITLE } from '@/features/auth/sign-up-code-request';
@@ -39,10 +40,11 @@ export default function SignUp() {
   const pendingNicknameFocus = useRef(false);
 
   const codeRequest = useSignUpCodeRequest(mockSignUpCodeSource, {
-    onCodeSent: () => {
-      // H7 boundary: go to the code screen with the mail, without celebration (instant with
-      // reduced motion), and keep the send time to resume it (H13). Until H7 exists, the form
-      // is enabled again and stays as typed.
+    onCodeSent: (sent) => {
+      // Código (H7), without celebration (instant with reduced motion, set in the root layout).
+      // Push, so this form stays mounted underneath and Volver finds it as typed (H11).
+      // Keeping the send time to resume Código after closing the app is H13.
+      router.push({ pathname: '/code', params: codeRouteParams(sent, 'sign-up') });
     },
     onEmailHasAccount: (email) => {
       // A2 (H4): shown at once, no transition, no focus move (C17). The typed nickname is discarded.

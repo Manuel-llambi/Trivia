@@ -1,15 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { SessionSource } from './session-source';
 
 export type SessionGateState = { status: 'checking' } | { status: 'ready'; signedIn: boolean };
 
+/** The gate state plus `signIn`, which opens the game once the server accepted the code (H7). */
+export type SessionGate = SessionGateState & { signIn: () => void };
+
 /**
  * Resolves once, at app start, whether the stored session opens the home or the welcome screen.
  * The root layout keeps the splash screen up while `checking`, so the welcome screen never
  * flashes before the home (H13).
+ *
+ * `signIn` flips the gate at runtime after a valid code (H7). The session itself is created and
+ * stored by the server/adapter; this only tells the navigator to show the game group.
  */
-export function useSessionGate(source: SessionSource): SessionGateState {
+export function useSessionGate(source: SessionSource): SessionGate {
   const [state, setState] = useState<SessionGateState>({ status: 'checking' });
 
   useEffect(() => {
@@ -28,5 +34,7 @@ export function useSessionGate(source: SessionSource): SessionGateState {
     };
   }, [source]);
 
-  return state;
+  const signIn = useCallback(() => setState({ status: 'ready', signedIn: true }), []);
+
+  return { ...state, signIn };
 }

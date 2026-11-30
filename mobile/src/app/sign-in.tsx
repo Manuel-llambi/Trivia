@@ -11,6 +11,7 @@ import { TextField, type TextFieldHandle } from '@/components/ds/text-field';
 import { SignInInfo } from '@/components/sign-in/sign-in-info';
 import { ConnectionError } from '@/components/sign-up/connection-error';
 import { SEND_CODE_LABEL } from '@/features/auth/email-has-account';
+import { codeRouteParams } from '@/features/auth/code-entry';
 import { mockSignInCodeSource } from '@/features/auth/mock-sign-in-code-source';
 import {
   CREATE_ACCOUNT_LABEL,
@@ -43,10 +44,11 @@ export default function SignIn() {
   const emailRef = useRef<TextFieldHandle>(null);
 
   const codeRequest = useSignInCodeRequest(mockSignInCodeSource, {
-    onCodeSent: () => {
-      // H7 boundary: go to the code screen with the mail, without celebration (instant with
-      // reduced motion), and keep the send time to resume it (H13). Until H7 exists, the form
-      // is enabled again and stays as typed.
+    onCodeSent: (sent) => {
+      // Código (H7), without celebration (instant with reduced motion, set in the root layout).
+      // Push, so this form stays mounted underneath and Volver finds it as typed (H11).
+      // Keeping the send time to resume Código after closing the app is H13.
+      router.push({ pathname: '/code', params: codeRouteParams(sent, 'sign-in') });
     },
     onNoAccount: (email) => {
       // B2 (H6): shown at once, no transition, no vibration, no focus move (C16, C17).

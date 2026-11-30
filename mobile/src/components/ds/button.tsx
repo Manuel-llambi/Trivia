@@ -26,6 +26,8 @@ type ButtonProps = {
   icon?: ReactNode;
   /** Small icon before the label ("Guardar" with its check mark). Decorative. */
   leadingIcon?: ReactNode;
+  /** Underlined label: only the top-right "Cambiar mail" link of Código (PO, C6). Not a variant. */
+  underline?: boolean;
 };
 
 type VariantStyle = {
@@ -57,6 +59,7 @@ export function Button({
   accessibilityLabel,
   icon,
   leadingIcon,
+  underline = false,
 }: ButtonProps) {
   const { colors, lips, lipOffset, size, radius, border, space, fontFamily } = useTheme();
   const reducedMotion = useReducedMotion();
@@ -124,7 +127,13 @@ export function Button({
                 <View style={[styles.labelRow, { gap: space['space-2'] }]}>
                   {leadingIcon}
                   {/* DS: display 800 at 17px (bundle.css `.d-btn`). */}
-                  <Text style={{ fontFamily: fontFamily.display, fontSize: 17, color: textColor }}>{label}</Text>
+                  <Text
+                    style={[
+                      { fontFamily: fontFamily.display, fontSize: 17, color: textColor },
+                      underline ? styles.underline : null,
+                    ]}>
+                    {label}
+                  </Text>
                 </View>
               )}
             </Animated.View>
@@ -146,5 +155,8 @@ const styles = StyleSheet.create({
   labelRow: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  underline: {
+    textDecorationLine: 'underline',
   },
 });

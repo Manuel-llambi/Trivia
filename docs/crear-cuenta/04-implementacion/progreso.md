@@ -10,6 +10,7 @@ Fase solo frontend: datos simulados detrás de un puerto, sin Supabase.
 | H4 - Avisar que el mail ya tiene una cuenta (A2) | hecha (sin destino de "Iniciar sesión", que es H5) | Crear cuenta `mobile/src/app/sign-up.tsx` | `src/features/auth/email-has-account.ts`, `src/features/auth/__tests__/email-has-account.test.ts`; modificados `src/app/sign-up.tsx`, `src/features/auth/use-sign-up-form.ts` | Ver detalle abajo. |
 | H5 - Pedir el código desde Iniciar sesión | hecha (sin B2, que es H6, ni pantalla de Código, que es H7) | Iniciar sesión `mobile/src/app/sign-in.tsx` | `src/app/sign-in.tsx`, `src/components/sign-in/sign-in-info.tsx`, `src/features/auth/sign-in-form.ts`, `src/features/auth/use-sign-in-form.ts`, `src/features/auth/sign-in-code-source.ts`, `src/features/auth/mock-sign-in-code-source.ts`, `src/features/auth/sign-in-code-request.ts`, `src/features/auth/use-sign-in-code-request.ts`, `src/features/auth/__tests__/sign-in.test.ts`; modificados `src/app/_layout.tsx`, `src/app/welcome.tsx`, `src/app/sign-up.tsx` | Ver detalle abajo. |
 | H6 - Avisar que no hay cuenta con ese mail (B2) | hecha | Iniciar sesión `mobile/src/app/sign-in.tsx` | modificados `src/app/sign-in.tsx`, `src/features/auth/sign-in-form.ts`, `src/features/auth/use-sign-in-form.ts`, `src/features/auth/__tests__/sign-in.test.ts` | Ver detalle abajo. |
+| H7 - Ingresar el código de 6 dígitos y entrar | hecha (sin H8 a H13: avisos de código incorrecto, D2 y vencido, reenvío, "Cambiar mail" con foco y retomar Código) | Código `mobile/src/app/code.tsx` | `src/app/code.tsx`, `src/components/ds/code-input.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/verify-code-source.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/features/auth/use-verify-code.ts`, `src/features/auth/use-resend-countdown.ts`, `src/features/auth/auth-session.tsx`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts`; modificados `src/app/_layout.tsx`, `src/app/sign-up.tsx`, `src/app/sign-in.tsx`, `src/components/ds/button.tsx`, `src/features/auth/use-session-gate.ts` | Ver detalle abajo. |
 
 ## H1: detalle (26/11/2026)
 
@@ -313,3 +314,82 @@ Con la sesión simulada en `'signed-out'`, "Iniciar sesión" en Entrada lleva a 
 - `npx tsc --noEmit`: sin errores.
 - `npx expo lint`: sin errores ni advertencias.
 - `npx jest --runInBand`: 25 suites, 443 pruebas, todas pasan (7 nuevas en `sign-in.test.ts`).
+
+## H7: detalle (30/11/2026)
+
+### Cómo ver la pantalla
+
+Con `MOCK_SESSION_SCENARIO = 'signed-out'` en `mobile/src/features/auth/mock-session-source.ts`, completar Crear cuenta (H3) o Iniciar sesión (H5, con `ya@mail.com`) y tocar "Enviar código": se abre Código (ruta `/code`). El código se valida por el puerto `VerifyCodeSource` (`verify-code-source.ts`) con el adaptador simulado `mock-verify-code-source.ts`. También se puede abrir directo con `exp://<IP>:8081/--/code?email=lucho@mail.com&flow=sign-up` (sin `resendAvailableAt` no hay línea de espera).
+
+### Escenarios simulados
+
+Constantes en `mobile/src/features/auth/mock-verify-code-source.ts`:
+
+- `MOCK_VERIFY_CODE_SCENARIO = 'by-data'` (por defecto): `MOCK_VALID_CODE` (`123456`) entra; cualquier otro código gasta un intento ("no coincide") y el quinto equivocado responde "intentos agotados". Con 0 intentos se rechaza hasta el código válido.
+- `'expired'`: todo código responde "vencido" (H12). `'attempts-exhausted'`: todo código responde "intentos agotados" (D2, H9).
+- `MOCK_VERIFY_CODE_FAIL = true`: toda validación falla por conexión. `MOCK_VERIFY_CODE_FAIL_FIRST_ATTEMPTS = 1`: falla solo la primera, así "Reintentar" funciona. Una falla de conexión no gasta intento.
+- `MOCK_VERIFY_CODE_DELAY_MS` (800): cuánto dura el cargando.
+- El contador de intentos es uno solo por adaptador (no por mail) y el código válido vive solo en el simulado; la pantalla nunca los ve.
+
+### Escenarios para probar a mano
+
+- Crear cuenta con `Pepe` / `pepe@mail.com` → Código con el mail en negrita, foco en la primera casilla con teclado numérico y "Podés pedir otro código en 1:00." descontando.
+- Volver, "Cambiar mail" o el volver de Android: Crear cuenta conserva apodo y mail.
+- Con 5 dígitos "Entrar" está deshabilitado; borrar retrocede una casilla; pegar `482197` llena las 6.
+- `000000`: se envía solo, todo bloqueado unos 800 ms y después se desbloquea sin aviso (límite con H8).
+- `123456`: se envía solo y abre el Inicio; el volver de Android no regresa a Código. Igual desde Iniciar sesión con `ya@mail.com`.
+- `MOCK_VERIFY_CODE_FAIL_FIRST_ATTEMPTS = 1`: bloque "No pudimos conectarnos..." encima de "Entrar" con los dígitos conservados; "Reintentar" entra.
+- Esperar el minuto: la línea desaparece y "Pedir otro código" se habilita (sin acción, H10).
+- Modo oscuro, movimiento reducido (ir y volver de Código sin animación) y lector de pantalla (un solo campo "Código de 6 dígitos", espera anunciada cada 15 s).
+
+Probado en el teléfono por el usuario el 30/11/2026: el flujo anda; la falta de aviso con código erróneo es esperada (H8).
+
+### Qué hace
+
+- `CodeInput` nuevo en `components/ds/` (definición única en el mapa de H7, C13 y C14): seis casillas `surface`, `radius-md`, borde `border-w`, labio duro de 4 px (sombra en iOS, vista hermana en Android), cifras Urbanist 800 tabulares a 32 px. Aspectos: reposo (`line-strong` + `lip-neutral`), activa (`edge` + `lip-neutral`), completa (`brand-deep` + `lip-brand`), error y bloqueada (`coral-deep` + `lip-coral`). Modos `editing`, `loading` (no editable, conserva el aspecto), `error` (editable, H8) y `locked` (no editable, H9 y H12). Un único `TextInput` con texto transparente encima de las casillas sostiene foco y teclado (`number-pad`; `autoComplete="one-time-code"` + `textContentType="oneTimeCode"`, que RN 0.88 traduce a `oneTimeCode` en iOS y `sms-otp` en Android). `ref` con `focus()` y `clear()`; `onComplete` al sexto dígito.
+- Pantalla Código: encabezado con volver `neutral` y "Cambiar mail" `ghost` subrayado, título, bajada con el mail en Urbanist 800, casillas, lugar de aviso de estado (vacío en H7), línea de espera en `body-sm` con cifras tabulares, lugar de aviso de evento, "Entrar" (`brand`, único) y "Pedir otro código" (`ghost`).
+- Envío automático al sexto dígito; "Entrar" es respaldo. Un pedido a la vez (`useVerifyCode`).
+- Cargando (C15): casillas en `loading`, "Entrar" `busy`, volver, "Cambiar mail" y "Pedir otro código" deshabilitados, volver de Android ignorado y gesto de iOS apagado.
+- Error de conexión: `ConnectionError` encima de "Entrar", sin rojo y sin gastar intento; las casillas se desbloquean con los dígitos y el foco no se mueve por código. "Reintentar" reenvía lo escrito.
+- Éxito: `signIn()` del contexto nuevo `AuthSessionProvider` (`auth-session.tsx`), sin vibración ni festejo. Los guards de `Stack.Protected` cambian: según la documentación de Expo Router ("Protected routes"), el historial del grupo sin sesión se borra y el router lleva al ancla (el Inicio).
+- Cuenta regresiva (`useResendCountdown`) contra `resendAvailableAt` del servidor, releyendo `Date.now()` cada segundo. Anuncio `polite` (en cola) al empezar la espera y como mucho cada 15 s (C17).
+- Crear cuenta e Iniciar sesión hacen `router.push('/code', …)` con `email`, `flow`, `resendAvailableAt` y `expiresAt` (`codeRouteParams`). La pantalla `code` va sin animación con movimiento reducido, ida y vuelta.
+- `Button`: prop `underline` (solo "Cambiar mail" arriba en Código, C6; no es variante nueva).
+- Lógica pura en `code-entry.ts` (limpieza del código, completitud, aspecto de casillas, formato `m:ss`, cadencia de anuncios, transiciones, parámetros de ruta) y servidor simulado en `resolveMockVerifyCode`, con pruebas.
+
+### Decisiones provisorias
+
+- **Foco al entrar a Código** (sigue abierto 4 del reporte): primera casilla con teclado numérico abierto (PO, 30/11/2026).
+- **"Cambiar mail"** hace lo mismo que volver hasta H11 (PO, 30/11/2026).
+- Cifras de las casillas en `number-md` llevado a 32 px y línea de espera en `body-sm` (aprobado 30/11/2026). Alto de la cara de la casilla: 58, leído de la referencia C (constante del componente, sin token).
+- "Cambiar mail" con margen derecho `-space-6` para que el texto quede alineado al margen como en la referencia sin perder área táctil.
+- `codeCellLook` devuelve 4 aspectos (`idle`, `active`, `filled`, `error`); cargando y bloqueada son modos del campo, no aspectos. Las transiciones usan `finishVerify()` sin argumentos y la reacción a cada respuesta vive en el hook.
+- `flow` desconocido en los parámetros cae en `sign-in` (nunca crea una cuenta por error). Sin horas válidas no hay línea de espera.
+- Volver con Código como raíz de la pila (H13): en Crear cuenta abre el formulario vacío; en Iniciar sesión, con el mail.
+- La cuenta regresiva no usa región viva en Android (leería cada segundo): usa `announceForAccessibilityWithOptions` con `queue: true` en las dos plataformas.
+- El quinto código equivocado responde directamente "intentos agotados" (verificado contra `mvp-crear-cuenta.md`).
+- Los rechazos (no coincide, agotado, vencido) solo desbloquean las casillas; el enganche es `onRejected` en `src/app/code.tsx`.
+
+### Límites (sin implementar)
+
+- **Código incorrecto (H8), D2 (H9), vencido (H12):** sin aviso. "Entrar" con el mismo código rechazado vuelve a enviarlo y gasta otro intento.
+- **Pedir otro código (H10):** se habilita al llegar a 0 pero no hace nada.
+- **"Cambiar mail" con foco en el campo (H11).**
+- **Guardar hora de envío e intentos para retomar Código (H13).**
+
+### Pendientes
+
+- **Pregunta para el PO:** al terminar la espera no se anuncia nada porque no hay texto definido para ese momento (C17 pide anunciar los cambios de estado).
+- **Teclado durante la carga:** al pasar las casillas a no editables el teclado puede cerrarse y no vuelve solo tras el error de conexión. Revisar; la alternativa es dejar el campo editable e ignorar lo que se escriba mientras carga.
+- **Transición al Inicio con movimiento reducido:** la redirección por el cambio de sesión usa la animación por defecto; no se apagó.
+- **Editar un dígito del medio:** con un solo campo solo se borra desde el final. Cumple la historia, pero el PO debería saberlo.
+- **Inicio simulado:** no refleja la cuenta nueva (muestra "Manuel" y los datos de la referencia, no el apodo ni los 50 Pulsos iniciales). El PO aceptó que alcanza por ahora.
+- **Intentos en H10:** el contador del simulado es uno solo por adaptador; al pedir otro código tiene que volver a 5.
+- Revisar en un teléfono que el pegado con pulsación larga funcione sobre el campo transparente y que en Android no se vean manijas de selección.
+- Registrar en el DS `CodeInput` con la casilla completa verde (C13, C14) y la prop `underline` de `Button` (C6).
+
+### Verificación
+
+- `npx tsc --noEmit`: sin errores (con `/code` en los tipos generados de `.expo/types/router.d.ts`, regenerados con `npx expo start`).
+- `npx expo lint`: sin errores ni advertencias.
+- `npx jest --runInBand`: 27 suites, 474 pruebas, todas pasan (31 nuevas: 23 en `code-entry.test.ts` y 8 en `verify-code.test.ts`).

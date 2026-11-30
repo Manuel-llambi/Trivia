@@ -6,8 +6,10 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { AuthSessionProvider } from '@/features/auth/auth-session';
 import { mockSessionSource } from '@/features/auth/mock-session-source';
 import { useSessionGate } from '@/features/auth/use-session-gate';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { ThemeProvider, useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -19,6 +21,7 @@ SplashScreen.preventAutoHideAsync();
  */
 function ThemedStack({ signedIn }: { signedIn: boolean }) {
   const { colors, scheme } = useTheme();
+  const reducedMotion = useReducedMotion();
   return (
     <>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -35,6 +38,8 @@ function ThemedStack({ signedIn }: { signedIn: boolean }) {
           <Stack.Screen name="welcome" />
           <Stack.Screen name="sign-up" />
           <Stack.Screen name="sign-in" />
+          {/* Instant with reduced motion, both ways (H3 / H5 push it, Volver pops it). */}
+          <Stack.Screen name="code" options={{ animation: reducedMotion ? 'none' : 'default' }} />
         </Stack.Protected>
       </Stack>
     </>
@@ -55,7 +60,11 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider>
-      <ThemedStack signedIn={session.signedIn} />
+      {/* A valid code (H7) flips the guards at runtime: the welcome group leaves the history and */}
+      {/* the navigator redirects to the home, its anchor (Expo Router "Protected routes"). */}
+      <AuthSessionProvider signIn={session.signIn}>
+        <ThemedStack signedIn={session.signedIn} />
+      </AuthSessionProvider>
     </ThemeProvider>
   );
 }

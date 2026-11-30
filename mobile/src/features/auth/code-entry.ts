@@ -1,0 +1,159 @@
+/**
+ * Código (H7): pure helpers for the 6-digit code screen. The app never knows the right code, how
+ * many attempts are left or when the code expires: it only cleans what the player types, draws the
+ * boxes and formats the resend wait against the time the server sent (`resendAvailableAt`).
+ */
+
+import type { CodeFlow } from './verify-code-source';
+
+/** The code is always 6 numeric digits (product rule, not configuration). */
+export const CODE_LENGTH = 6;
+
+export const CODE_TITLE = 'Revisá tu mail.';
+export const CODE_FIELD_LABEL = 'Código de 6 dígitos';
+export const ENTER_LABEL = 'Entrar';
+export const RESEND_LABEL = 'Pedir otro código';
+export const CHANGE_EMAIL_LABEL = 'Cambiar mail';
+
+/** Route params of `/code`: strings from the URL (H3 / H5 pass the server times as epoch ms). */
+export type CodeParams = {
+  email?: string | string[];
+  flow?: string | string[];
+  resendAvailableAt?: string | string[];
+  expiresAt?: string | string[];
+};
+
+export type CodeArrival = {
+  email: string;
+  flow: CodeFlow;
+  /** `null` when missing or invalid: no wait line and "Pedir otro código" enabled. */
+  resendAvailableAt: number | null;
+  /** Kept for H12 / H13; the app never decides expiry by itself while online. */
+  expiresAt: number | null;
+};
+
+const parseTime = (value: CodeParams['resendAvailableAt']): number | null => {
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
+  return Number(value);
+};
+
+/**
+ * Reads the code screen params. An unknown `flow` falls back to `sign-in`: it never creates an
+ * account by mistake (provisional, H7).
+ */
+export function parseCodeParams(params: CodeParams): CodeArrival {
+  return {
+    email: typeof params.email === 'string' ? params.email : '',
+    flow: params.flow === 'sign-up' ? 'sign-up' : 'sign-in',
+    resendAvailableAt: parseTime(params.resendAvailableAt),
+    expiresAt: parseTime(params.expiresAt),
+  };
+}
+
+/** What H3 / H5 receive from the server when the code was mailed. */
+export type CodeSent = { email: string; expiresAt: number; resendAvailableAt: number };
+
+/** Params for `/code` after "Enviar código" (H3 / H5): the inverse of `parseCodeParams`. */
+export function codeRouteParams(sent: CodeSent, flow: CodeFlow) {
+  return {
+    email: sent.email,
+    flow,
+    resendAvailableAt: String(sent.resendAvailableAt),
+    expiresAt: String(sent.expiresAt),
+  };
+}
+
+/** Keeps digits only (paste, keyboard autofill) and at most `CODE_LENGTH` of them. */
+export function sanitizeCode(text: string): string {
+  return text.replace(/\D/g, '').slice(0, CODE_LENGTH);
+}
+
+export function isCodeComplete(code: string): boolean {
+  return /^\d+$/.test(code) && code.length === CODE_LENGTH;
+}
+
+/**
+ * How the field behaves as a whole:
+ * - `editing`: normal entry (H7).
+ * - `loading`: waiting for the server; not editable, boxes keep the look they had (C15).
+ * - `error`: the code did not match; editable, all boxes red (H8).
+ * - `locked`: attempts exhausted or expired; not editable, all boxes red (H9, H12).
+ */
+export type CodeInputMode = 'editing' | 'loading' | 'error' | 'locked';
+
+/** Look of a single box (component map H7, C13 and C14). */
+export type CodeCellLook = 'idle' | 'active' | 'filled' | 'error';
+
+export function isCodeEditable(mode: CodeInputMode): boolean {
+  return mode === 'editing' || mode === 'error';
+}
+
+/**
+ * Look of box `index` for the typed `code`. The active box is the next one to fill, only while the
+ * field has focus; with 6 digits no box is active. `error` and `locked` paint every box red.
+ */
+export function codeCellLook(index: number, code: string, focused: boolean, mode: CodeInputMode): CodeCellLook {
+  if (mode === 'error' || mode === 'locked') return 'error';
+  if (index < code.length) return 'filled';
+  // While loading nothing has focus, so the boxes keep their rest/filled look.
+  if (mode === 'editing' && focused && index === code.length) return 'active';
+  return 'idle';
+}
+
+/** Milliseconds until "Pedir otro código" is allowed, never negative. */
+export function resendRemainingMs(resendAvailableAt: number, now: number): number {
+  return Math.max(0, resendAvailableAt - now);
+}
+
+/** `m:ss`, rounding up so the line never shows 0:00 while the wait is still running. */
+export function formatResendCountdown(remainingMs: number): string | null {
+  if (remainingMs <= 0) return null;
+  const totalSeconds = Math.ceil(remainingMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+/** The wait line, or `null` once the wait is over (the line disappears, H10). */
+export function resendWaitText(remainingMs: number): string | null {
+  const countdown = formatResendCountdown(remainingMs);
+  return countdown === null ? null : `Podés pedir otro código en ${countdown}.`;
+}
+
+/** Screen readers hear the running wait at most this often (C17). */
+export const RESEND_ANNOUNCE_INTERVAL_MS = 15_000;
+
+/**
+ * Whether the wait line should be announced now (polite, C17): when the wait starts
+ * (`lastAnnouncedAt` is `null`) and then at most every 15 s while it runs. Nothing once it is over:
+ * the line disappears and there is no text for that moment.
+ */
+export function shouldAnnounceCountdown(lastAnnouncedAt: number | null, now: number, remainingMs: number): boolean {
+  if (remainingMs <= 0) return false;
+  if (lastAnnouncedAt === null) return true;
+  return now - lastAnnouncedAt >= RESEND_ANNOUNCE_INTERVAL_MS;
+}
+
+export type VerifyState = {
+  /** A code is being checked: boxes `loading`, "Entrar" busy, back and links disabled (C15). */
+  verifying: boolean;
+  /** DS "Carga y error" block above "Entrar"; no attempt is spent and nothing turns red. */
+  connectionError: boolean;
+};
+
+export const initialVerifyState: VerifyState = { verifying: false, connectionError: false };
+
+/** Starts a check; a previous connection notice goes away while sending (same rule as H3). */
+export function beginVerify(): VerifyState {
+  return { verifying: true, connectionError: false };
+}
+
+/** The server answered (any answer): the screen reacts to the result, the field unlocks. */
+export function finishVerify(): VerifyState {
+  return initialVerifyState;
+}
+
+/** Connection failure: the typed digits stay and "Reintentar" sends them again. */
+export function failVerify(): VerifyState {
+  return { verifying: false, connectionError: true };
+}
