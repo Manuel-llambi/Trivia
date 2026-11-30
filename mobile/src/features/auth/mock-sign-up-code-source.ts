@@ -1,3 +1,4 @@
+import { mockVerifyCodeSource } from './mock-verify-code-source';
 import type { SignUpCodeRequest, SignUpCodeResult, SignUpCodeSource } from './sign-up-code-source';
 
 /**
@@ -12,7 +13,11 @@ import type { SignUpCodeRequest, SignUpCodeResult, SignUpCodeSource } from './si
  * - MOCK_SIGN_UP_CODE_FAIL: true to fail every send with a connection error.
  * - MOCK_SIGN_UP_CODE_FAIL_FIRST_ATTEMPTS: fail only the first N sends, so "Reintentar" works.
  *
- * Expiry (10 min) and resend wait (60 s) are server configuration; the mock only echoes them.
+ * Expiry (10 min) and resend wait (60 s) are server configuration; the mock only echoes them. It
+ * does not check the wait itself: the form only sends again once it is over (H11).
+ *
+ * Each code it mails tells the verify mock (`mailCode()`): from the second code of the app run on,
+ * the previous code stops working (H11), like a resend (H10).
  */
 export type MockSignUpCodeScenario = 'by-data' | 'email-not-sent';
 
@@ -58,6 +63,8 @@ type MockOptions = {
   failFirstAttempts?: number;
   existingEmails?: readonly string[];
   takenNicknames?: readonly string[];
+  /** Called when a code was mailed, like the server voiding the previous one. */
+  onCodeIssued?: () => void;
 };
 
 export function createMockSignUpCodeSource({
@@ -67,6 +74,7 @@ export function createMockSignUpCodeSource({
   failFirstAttempts = MOCK_SIGN_UP_CODE_FAIL_FIRST_ATTEMPTS,
   existingEmails = MOCK_EXISTING_EMAILS,
   takenNicknames = MOCK_TAKEN_NICKNAMES,
+  onCodeIssued,
 }: MockOptions = {}): SignUpCodeSource {
   let attempts = 0;
 
@@ -80,11 +88,16 @@ export function createMockSignUpCodeSource({
             reject(new Error('Mock sign-up code connection failure'));
             return;
           }
-          done(resolveMockSignUpCode(request, { scenario, existingEmails, takenNicknames, now: Date.now() }));
+          const result = resolveMockSignUpCode(request, { scenario, existingEmails, takenNicknames, now: Date.now() });
+          if (result.status === 'sent') onCodeIssued?.();
+          done(result);
         }, delayMs);
       });
     },
   };
 }
 
-export const mockSignUpCodeSource = createMockSignUpCodeSource();
+/** Shares the simulated server with `mockVerifyCodeSource` (H11). */
+export const mockSignUpCodeSource = createMockSignUpCodeSource({
+  onCodeIssued: () => mockVerifyCodeSource.mailCode(),
+});

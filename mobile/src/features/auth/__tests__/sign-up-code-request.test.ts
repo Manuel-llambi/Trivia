@@ -110,4 +110,21 @@ describe('createMockSignUpCodeSource', () => {
     await expect(second).resolves.toMatchObject({ status: 'sent', email: 'nuevo@mail.com' });
     jest.useRealTimers();
   });
+
+  it('reports each mailed code, and only those (H11)', async () => {
+    jest.useFakeTimers();
+    const onCodeIssued = jest.fn();
+    const source = createMockSignUpCodeSource({ delayMs: 10, existingEmails: ['ya@mail.com'], takenNicknames: [], onCodeIssued });
+
+    const sent = source.requestSignUpCode({ nickname: 'Nuevo', email: 'nuevo@mail.com' });
+    jest.advanceTimersByTime(10);
+    await expect(sent).resolves.toMatchObject({ status: 'sent' });
+    expect(onCodeIssued).toHaveBeenCalledTimes(1);
+
+    const hasAccount = source.requestSignUpCode({ nickname: 'Nuevo', email: 'ya@mail.com' });
+    jest.advanceTimersByTime(10);
+    await expect(hasAccount).resolves.toMatchObject({ status: 'email-has-account' });
+    expect(onCodeIssued).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
+  });
 });

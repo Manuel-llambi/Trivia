@@ -1,6 +1,6 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,10 +11,23 @@ import { TextField, type TextFieldHandle } from '@/components/ds/text-field';
 import { ConnectionError } from '@/components/sign-up/connection-error';
 import { LegalNotice } from '@/components/sign-up/legal-notice';
 import { LEGAL_LINKS } from '@/features/auth/auth-config';
+import { consumeEmailFocus } from '@/features/auth/change-email-intent';
 import { codeRouteParams } from '@/features/auth/code-entry';
 import { EMAIL_HAS_ACCOUNT_NOTICE, SEND_CODE_LABEL, SIGN_IN_LABEL } from '@/features/auth/email-has-account';
+import { mockResendCodeSource } from '@/features/auth/mock-resend-code-source';
 import { mockSignUpCodeSource } from '@/features/auth/mock-sign-up-code-source';
+import {
+  formSendAction,
+  getPendingCode,
+  pendingAfterResend,
+  setPendingCode,
+  sharesPendingMail,
+  type FormSendAction,
+  type PendingCode,
+} from '@/features/auth/pending-code';
 import { EMAIL_NOT_SENT_BODY, EMAIL_NOT_SENT_TITLE } from '@/features/auth/sign-up-code-request';
+import { useResendCode } from '@/features/auth/use-resend-code';
+import { useResendCountdown } from '@/features/auth/use-resend-countdown';
 import { useSignUpCodeRequest } from '@/features/auth/use-sign-up-code-request';
 import { useSignUpForm } from '@/features/auth/use-sign-up-form';
 import { useTheme } from '@/theme';
@@ -27,7 +40,10 @@ import { useTheme } from '@/theme';
  * edited. The code screen is H7.
  *
  * Optional `email` param: prefilled mail when arriving from B2 (H6), with an empty nickname.
- * Coming back from the code screen (H11) keeps both values because this screen stays mounted.
+ * Coming back from the code screen (H11) keeps both values because this screen stays mounted;
+ * "Cambiar mail" also focuses the Mail field. Sending the pending code's mail again waits for the
+ * server wait (H11, H10), even with a changed nickname; then the same nickname is a resend through
+ * the H10 port and a changed one is a new H3 request that checks it again (PO, 30/11/2026).
  */
 export default function SignUp() {
   const { colors, space, typography, scheme } = useTheme();
@@ -38,9 +54,36 @@ export default function SignUp() {
   const emailRef = useRef<TextFieldHandle>(null);
 
   const pendingNicknameFocus = useRef(false);
+  // Code mailed earlier in this run (H11): read again every time this screen is shown.
+  const [pending, setPending] = useState<PendingCode | null>(getPendingCode);
+  // Which request the event notice belongs to: the latest one replaces the other (C4).
+  const [lastRequest, setLastRequest] = useState<Exclude<FormSendAction, 'wait'>>('request');
+  // Nickname of the H3 request in flight, kept with the pending code.
+  const sentNickname = useRef('');
+
+  const rememberPending = (next: PendingCode) => {
+    setPendingCode(next);
+    setPending(next);
+  };
+
+  // Back from Código: refresh the pending code (a resend there moves the wait) and, only after
+  // "Cambiar mail", focus Mail with the mail keyboard open (C8, C16). Also when this screen opens
+  // as the stack root from Código (H13).
+  useFocusEffect(
+    useCallback(() => {
+      setPending(getPendingCode());
+      if (consumeEmailFocus()) emailRef.current?.focus();
+    }, []),
+  );
 
   const codeRequest = useSignUpCodeRequest(mockSignUpCodeSource, {
     onCodeSent: (sent) => {
+      rememberPending({
+        email: sent.email,
+        flow: 'sign-up',
+        nickname: sentNickname.current,
+        resendAvailableAt: sent.resendAvailableAt,
+      });
       // Código (H7), without celebration (instant with reduced motion, set in the root layout).
       // Push, so this form stays mounted underneath and Volver finds it as typed (H11).
       // Keeping the send time to resume Código after closing the app is H13.
@@ -56,8 +99,19 @@ export default function SignUp() {
       pendingNicknameFocus.current = true;
     },
   });
-  const sending = codeRequest.state.sending;
-  const eventNotice = codeRequest.state.eventNotice;
+  // Same mail and nickname as the pending code after its wait (H11): another code through the H10
+  // port, which keeps the nickname of the first send.
+  const resend = useResendCode(mockResendCodeSource, {
+    onSent: (sent) => {
+      rememberPending(pendingAfterResend(pending, { ...sent, flow: 'sign-up' }));
+      router.push({ pathname: '/code', params: codeRouteParams(sent, 'sign-up') });
+    },
+  });
+  const sending = codeRequest.state.sending || resend.state.sending;
+  const eventNotice = lastRequest === 'resend' ? resend.state.eventNotice : codeRequest.state.eventNotice;
+  // Wait of the pending code, only while the typed mail is that one (server time, H10).
+  const waitAt = sharesPendingMail(pending, 'sign-up', form.email) ? pending.resendAvailableAt : 0;
+  const countdown = useResendCountdown(waitAt);
   /** A2 (H4): normalized mail the server reported as registered, or `null`. */
   const accountEmail = form.emailHasAccount;
   const showsAccountNotice = accountEmail !== null;
@@ -89,7 +143,20 @@ export default function SignUp() {
       else emailRef.current?.focus();
       return;
     }
+    const action = formSendAction(
+      pending,
+      { flow: 'sign-up', email: result.request.email, nickname: result.request.nickname },
+      Date.now(),
+    );
+    // The button is disabled meanwhile; the keyboard "Enviar" key does nothing either.
+    if (action === 'wait') return;
+    setLastRequest(action);
     // Sending accepts the terms implicitly: no checkbox, no extra step.
+    if (action === 'resend') {
+      resend.request({ email: result.request.email, flow: 'sign-up' });
+      return;
+    }
+    sentNickname.current = result.request.nickname;
     codeRequest.request(result.request);
   };
 
@@ -181,12 +248,20 @@ export default function SignUp() {
             <InlineNotice tone="danger" title={EMAIL_NOT_SENT_TITLE} body={EMAIL_NOT_SENT_BODY} />
           )}
           {eventNotice === 'connection' && <ConnectionError onRetry={submit} />}
+          {/* Wait of the pending code (H11, H10), right above the button it disables. Provisional
+              place: no reference. Announced by `useResendCountdown` (C17), not a live region. */}
+          {!showsAccountNotice && countdown.text !== null && (
+            <Text style={[typography['body-sm'], { color: colors['text-muted'], fontVariant: ['tabular-nums'] }]}>
+              {countdown.text}
+            </Text>
+          )}
           <View style={{ gap: space['space-2'] }}>
             {/* The only `brand`: "Enviar código", or "Iniciar sesión" in A2 (no request, never busy). */}
             <Button
               label={showsAccountNotice ? SIGN_IN_LABEL : SEND_CODE_LABEL}
               variant="brand"
               onPress={primaryAction}
+              disabled={!showsAccountNotice && !countdown.canResend}
               busy={sending}
             />
             {/* Hidden in A2: it would repeat the primary (PO, C11). */}

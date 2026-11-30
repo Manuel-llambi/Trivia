@@ -162,4 +162,21 @@ describe('mock sign-in server', () => {
     await expect(second).resolves.toMatchObject({ status: 'sent' });
     jest.useRealTimers();
   });
+
+  it('reports each mailed code, and only those (H11)', async () => {
+    jest.useFakeTimers();
+    const onCodeIssued = jest.fn();
+    const source = createMockSignInCodeSource({ delayMs: 10, existingEmails: ['ya@mail.com'], onCodeIssued });
+
+    const sent = source.requestSignInCode({ email: 'ya@mail.com' });
+    jest.advanceTimersByTime(10);
+    await expect(sent).resolves.toMatchObject({ status: 'sent' });
+    expect(onCodeIssued).toHaveBeenCalledTimes(1);
+
+    const noAccount = source.requestSignInCode({ email: 'nuevo@mail.com' });
+    jest.advanceTimersByTime(10);
+    await expect(noAccount).resolves.toMatchObject({ status: 'no-account' });
+    expect(onCodeIssued).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
+  });
 });

@@ -14,6 +14,7 @@ Fase solo frontend: datos simulados detrás de un puerto, sin Supabase.
 | H8 - Avisar que el código no coincide | hecha (sin acción de "Pedir un código nuevo", que es H10, ni foco de "Cambiar mail", que es H11) | Código `mobile/src/app/code.tsx` | modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/components/ds/inline-notice.tsx`, `src/components/ds/code-input.tsx`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts` | Ver detalle abajo. |
 | H9 - Avisar que se agotaron los intentos (D2) | hecha (sin retomar D2 al reabrir la app, que es H13, ni foco de "Cambiar mail", que es H11) | Código `mobile/src/app/code.tsx` | modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/__tests__/code-entry.test.ts` | Ver detalle abajo. |
 | H10 - Pedir otro código | hecha (sin D2, que es H9, ni vencido, que es H12) | Código `mobile/src/app/code.tsx` | `src/features/auth/resend-code-source.ts`, `src/features/auth/resend-code.ts`, `src/features/auth/mock-resend-code-source.ts`, `src/features/auth/use-resend-code.ts`, `src/features/auth/__tests__/resend-code.test.ts`; modificados `src/app/code.tsx`, `src/features/auth/code-entry.ts`, `src/features/auth/mock-verify-code-source.ts`, `src/features/auth/use-resend-countdown.ts`, `src/features/auth/use-verify-code.ts`, `src/features/auth/__tests__/code-entry.test.ts`, `src/features/auth/__tests__/verify-code.test.ts` | Ver detalle abajo. |
+| H11 - Cambiar el mail desde la pantalla del código | hecha (foco del lector de pantalla pendiente de prueba en teléfono; guardar el pendiente al cerrar la app es H13) | Código `mobile/src/app/code.tsx`, Crear cuenta `mobile/src/app/sign-up.tsx`, Iniciar sesión `mobile/src/app/sign-in.tsx` | `src/features/auth/change-email-intent.ts`, `src/features/auth/pending-code.ts`, `src/features/auth/__tests__/change-email-intent.test.ts`, `src/features/auth/__tests__/pending-code.test.ts`; modificados `src/app/code.tsx`, `src/app/sign-up.tsx`, `src/app/sign-in.tsx`, `src/features/auth/mock-verify-code-source.ts`, `src/features/auth/mock-sign-up-code-source.ts`, `src/features/auth/mock-sign-in-code-source.ts`, `src/features/auth/__tests__/verify-code.test.ts`, `src/features/auth/__tests__/sign-up-code-request.test.ts`, `src/features/auth/__tests__/sign-in.test.ts` | Ver detalle abajo. Cambia qué código entra en los escenarios manuales de H7 a H10 (ver "Escenarios que cambian"). |
 
 ## H1: detalle (26/11/2026)
 
@@ -258,7 +259,7 @@ Constantes en `mobile/src/features/auth/mock-sign-in-code-source.ts`:
 - **Código enviado (H7):** debería ir a Código con el mail, sin festejo. Hoy el formulario vuelve a habilitarse. Punto de enganche: `onCodeSent` en `src/app/sign-in.tsx`.
 - ~~**Sin cuenta (B2, H6):** debería mostrar B2 en el lugar de aviso de estado, cambiar el principal a "Crear cuenta" y ocultar el enlace de abajo.~~ Hecho en H6 (27/11/2026).
 - **Sesión cerrada (H13):** la pantalla ya acepta `email` y `reason=session-closed`; falta que H13 navegue así.
-- **Foco al volver con "Cambiar mail" (H11):** el `ref` del campo ya está; falta el disparador.
+- ~~**Foco al volver con "Cambiar mail" (H11):** el `ref` del campo ya está; falta el disparador.~~ Hecho en H11 (30/11/2026).
 
 ### Pendientes
 
@@ -363,7 +364,7 @@ Probado en el teléfono por el usuario el 30/11/2026: el flujo anda; la falta de
 ### Decisiones provisorias
 
 - **Foco al entrar a Código** (sigue abierto 4 del reporte): primera casilla con teclado numérico abierto (PO, 30/11/2026).
-- **"Cambiar mail"** hace lo mismo que volver hasta H11 (PO, 30/11/2026).
+- ~~**"Cambiar mail"** hace lo mismo que volver hasta H11 (PO, 30/11/2026).~~ H11 agrega el foco en el campo Mail (30/11/2026).
 - Cifras de las casillas en `number-md` llevado a 32 px y línea de espera en `body-sm` (aprobado 30/11/2026). Alto de la cara de la casilla: 58, leído de la referencia C (constante del componente, sin token).
 - "Cambiar mail" con margen derecho `-space-6` para que el texto quede alineado al margen como en la referencia sin perder área táctil.
 - `codeCellLook` devuelve 4 aspectos (`idle`, `active`, `filled`, `error`); cargando y bloqueada son modos del campo, no aspectos. Las transiciones usan `finishVerify()` sin argumentos y la reacción a cada respuesta vive en el hook.
@@ -377,7 +378,7 @@ Probado en el teléfono por el usuario el 30/11/2026: el flujo anda; la falta de
 
 - **Código incorrecto (H8), D2 (H9), vencido (H12):** sin aviso. "Entrar" con el mismo código rechazado vuelve a enviarlo y gasta otro intento.
 - **Pedir otro código (H10):** se habilita al llegar a 0 pero no hace nada.
-- **"Cambiar mail" con foco en el campo (H11).**
+- ~~**"Cambiar mail" con foco en el campo (H11).**~~ Hecho en H11 (30/11/2026).
 - **Guardar hora de envío e intentos para retomar Código (H13).**
 
 ### Pendientes
@@ -436,14 +437,14 @@ Constantes en `mobile/src/features/auth/mock-verify-code-source.ts` (además de 
 ### Decisiones provisorias
 
 - **"Pedir un código nuevo"** sin acción hasta H10 (PO, 30/11/2026).
-- **"Cambiar mail" del pie** igual que volver hasta H11 (PO, 30/11/2026).
+- ~~**"Cambiar mail" del pie** igual que volver hasta H11 (PO, 30/11/2026).~~ H11 agrega el foco en el campo Mail (30/11/2026).
 - **Quinto error y vencido** solo desbloquean, sin aviso provisorio, hasta H9 y H12 (PO, 30/11/2026).
 - **Desvío del plan (foco):** el plan devolvía el foco dentro de `onRejected`, pero en ese momento el campo todavía no es editable (modo `loading`). Ahora un efecto devuelve el foco cuando `verifying` pasa de verdadero a falso, ya con el campo editable. Cubre también el error de conexión (pendiente de H7 sobre el teclado durante la carga).
 - Volver a escribir los mismos 6 dígitos después de editar los reenvía y gasta un intento: lo pide el criterio y decide el servidor.
 
 ### Límites (sin implementar)
 
-- Acción de "Pedir un código nuevo" y vuelta a 5 intentos (H10). Foco en el mail al "Cambiar mail" (H11). D2 (H9) y vencido (H12).
+- Acción de "Pedir un código nuevo" y vuelta a 5 intentos (H10). ~~Foco en el mail al "Cambiar mail" (H11).~~ (hecho en H11) D2 (H9) y vencido (H12).
 - Guardar los intentos restantes para retomar Código (H13, PO punto 3).
 
 ### Pendientes
@@ -504,7 +505,7 @@ No hay constantes nuevas. Se usan las de `mobile/src/features/auth/mock-verify-c
 ### Límites (sin implementar)
 
 - Retomar D2 al reabrir la app con los intentos guardados (H13, PO punto 3).
-- Foco en el mail al "Cambiar mail" (H11). Vencido (H12).
+- ~~Foco en el mail al "Cambiar mail" (H11).~~ (hecho en H11) Vencido (H12).
 
 ### Pendientes
 
@@ -593,3 +594,64 @@ H9 solo tiene que agregar `{ kind: 'exhausted' }` a `CodeStatus` y su caso en `s
 - `npx tsc --noEmit`: sin errores.
 - `npx expo lint`: sin errores ni advertencias.
 - `npx jest --runInBand`: 28 suites, 506 pruebas, todas pasan (24 nuevas: 15 en `resend-code.test.ts`, 5 en `code-entry.test.ts` y 4 en `verify-code.test.ts`).
+
+## H11: detalle (30/11/2026)
+
+### Cómo ver la pantalla
+
+Con `MOCK_SESSION_SCENARIO = 'signed-out'`, llegar a Código desde Crear cuenta (H3) o Iniciar sesión (H5, con `ya@mail.com`). Todas las constantes de los simulados quedan en sus valores por defecto.
+
+### Qué hace
+
+- **"Cambiar mail"** (arriba en Código; al pie en "no coincide" y D2) vuelve igual que Volver y además pone el foco en el campo Mail con el teclado de mail abierto. Volver, el volver de Android y el gesto de iOS solo vuelven. Durante un pedido sigue todo deshabilitado (C15).
+- La intención viaja en un aviso de un solo uso (`change-email-intent.ts`): Código lo marca antes de volver y el formulario lo lee al volver a estar a la vista (`useFocusEffect`). Se descartó pasarlo como parámetro de ruta porque podía borrar los que ya tenía el formulario (`reason=session-closed`).
+- **Código pendiente** (`pending-code.ts`, en memoria durante la ejecución): mail normalizado, formulario de origen, apodo enviado (solo Crear cuenta) y `resendAvailableAt` del servidor. Lo guardan los formularios al recibir "enviado", lo actualiza Código después de cada reenvío y se borra al entrar.
+- **"Enviar código" con el mismo mail del pendiente** (comparado normalizado y en el mismo formulario):
+  - Mientras corre la espera: el botón se deshabilita y arriba de él aparece "Podés pedir otro código en m:ss." (`useResendCountdown`, misma hora del servidor, anuncio `polite` como en H10). La tecla "Enviar" del teclado tampoco manda nada.
+  - Terminada la espera: es un reenvío por el puerto de H10 (`mockResendCodeSource`) y abre Código con los tiempos nuevos.
+  - Crear cuenta con el mismo mail y otro apodo: respeta la espera; después es un pedido nuevo de H3, que vuelve a revisar el apodo (PO, 30/11/2026).
+  - Con otro mail: pedido nuevo de H3 o H5, sin espera.
+- El aviso de evento (conexión o mail no enviado) es el del último pedido, sea reenvío o pedido nuevo (C4). "Reintentar" vuelve a decidir con las mismas reglas.
+- **Simulado:** cada código enviado desde un formulario llama a `mailCode()` del simulado de verificación. El primero de la ejecución no cambia nada; desde el segundo funciona como `issueNewCode()` (rota el código válido y vuelve a 5 intentos), así se comprueba que el anterior deja de valer.
+
+### Escenarios para probar a mano
+
+- Crear cuenta (`Nuevo` / `nuevo@mail.com`) → Código → "Cambiar mail": Crear cuenta con apodo y mail, foco en Mail y teclado de mail abierto.
+- Lo mismo con Volver o con el volver de Android: todo escrito, sin foco ni teclado.
+- Iniciar sesión (`ya@mail.com`) → Código → "Cambiar mail": foco en Mail. Desde `/sign-in?email=ya@mail.com&reason=session-closed`, el aviso de sesión cerrada sigue al volver.
+- `482190` (no coincide) o cinco códigos mal (D2) → "Cambiar mail" del pie: igual.
+- Volver sin cambiar el mail: "Enviar código" deshabilitado con "Podés pedir otro código en 0:4x." arriba. Al llegar a 0 la línea se va; tocar "Enviar código" reenvía (cargando unos 800 ms) y abre Código con "Podés pedir otro código en 1:00.".
+- Crear cuenta: volver y cambiar solo el apodo: misma espera. Terminada, con `Lucho` da "apodo ocupado" (pedido nuevo de H3).
+- Cambiar el mail (`otro@mail.com`) y enviar: sin espera, Código nuevo con ese mail.
+- Pedir otro código en Código y volver: la espera del formulario es la nueva (1:00 desde el reenvío).
+- Abrir Código directo (`exp://<IP>:8081/--/code?email=lucho@mail.com&flow=sign-up`) → "Cambiar mail": abre Crear cuenta con el foco en Mail.
+- Movimiento reducido: ida y vuelta sin animación. Probar también en modo oscuro.
+
+### Escenarios que cambian (H7 a H10)
+
+Antes, todo envío desde un formulario aceptaba `123456`. Ahora:
+
+- **Primer envío de la ejecución** (desde Crear cuenta o Iniciar sesión): entra `123456`, como antes.
+- **Segundo envío desde un formulario** (volver y mandar otro mail, o el mismo después de la espera): entra `654321` y `123456` da "no coincide". El tercero vuelve a `123456`, y así en bucle.
+- Los reenvíos desde Código (H10) cuentan en la misma rotación.
+- Para volver al principio, recargar la app (el estado del simulado vive en memoria).
+- `'expired'` y `'attempts-exhausted'` de `MOCK_VERIFY_CODE_SCENARIO` solo afectan al primer código de la ejecución.
+
+### Decisiones provisorias
+
+- **Lugar de la línea de espera en los formularios:** arriba de "Enviar código", después del lugar de aviso de evento. Sin referencia; en Código va bajo las casillas.
+- **La espera se aplica por mail y formulario:** si con el mismo mail se pasa al otro formulario ("Ya tengo cuenta", "Crear cuenta"), es un pedido nuevo sin espera.
+- **Pendiente sin apodo conocido** (Código abierto por enlace o retomado): en Crear cuenta, terminada la espera, es un pedido nuevo de H3.
+- El pendiente vive en memoria; persistirlo (con `sentAt`, intentos y origen) es H13.
+
+### Pendientes
+
+- **Foco del lector de pantalla:** no hay evidencia de que `TextInput.focus()` mueva el foco de VoiceOver y TalkBack al campo. Probar en teléfono; si no alcanza, agregar `AccessibilityInfo.setAccessibilityFocus` al `focus()` de `TextField`.
+- Confirmar en teléfono que el teclado de mail abre bien al terminar la transición hacia atrás (iOS y Android) y sin parpadeo del teclado numérico.
+- Pregunta para el PO: lugar de la línea "Podés pedir otro código en m:ss." en los formularios.
+
+### Verificación
+
+- `npx tsc --noEmit`: sin errores.
+- `npx expo lint`: sin errores ni advertencias.
+- `npx jest --runInBand`: 30 suites, 531 pruebas, todas pasan (21 nuevas: 13 en `pending-code.test.ts`, 3 en `change-email-intent.test.ts`, 3 en `verify-code.test.ts`, 1 en `sign-up-code-request.test.ts` y 1 en `sign-in.test.ts`).

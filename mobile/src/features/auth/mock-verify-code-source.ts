@@ -19,6 +19,10 @@ import type { VerifyCodeRequest, VerifyCodeResult, VerifyCodeSource } from './ve
  * working; attempts go back to 5 and the scenario goes back to 'by-data' (so 'expired' and
  * 'attempts-exhausted' only apply to the first code and D2 / expired can be left).
  *
+ * Code mailed from a form (H3 / H5, H11): `mailCode()`. The first mailed code of the app run is the
+ * first of MOCK_VALID_CODES; from the second one on it works like `issueNewCode()`, so changing the
+ * mail (or sending again) and asking another code voids the previous one.
+ *
  * The valid code and the attempt limit live only here, playing the server: the screen never sees
  * them. A connection failure does not spend an attempt.
  */
@@ -66,6 +70,8 @@ type MockOptions = {
 export type MockVerifyCodeSource = VerifyCodeSource & {
   /** A new code was mailed: next valid code, attempts back to the limit, scenario 'by-data'. */
   issueNewCode(): void;
+  /** A form mailed a code (H3 / H5): nothing on the first one, `issueNewCode()` from then on. */
+  mailCode(): void;
 };
 
 export function createMockVerifyCodeSource({
@@ -81,12 +87,20 @@ export function createMockVerifyCodeSource({
   let attemptsLeft = Math.min(startAttempts, maxAttempts);
   let scenario = firstScenario;
   let codeIndex = 0;
+  let mailed = false;
+
+  const issueNewCode = () => {
+    mailed = true;
+    codeIndex += 1;
+    attemptsLeft = maxAttempts;
+    scenario = 'by-data';
+  };
 
   return {
-    issueNewCode: () => {
-      codeIndex += 1;
-      attemptsLeft = maxAttempts;
-      scenario = 'by-data';
+    issueNewCode,
+    mailCode: () => {
+      if (mailed) issueNewCode();
+      else mailed = true;
     },
     verifyCode: (request) => {
       calls += 1;

@@ -10,6 +10,7 @@ import { CodeInput, type CodeInputHandle } from '@/components/ds/code-input';
 import { InlineNotice } from '@/components/ds/inline-notice';
 import { ConnectionError } from '@/components/sign-up/connection-error';
 import { useAuthSession } from '@/features/auth/auth-session';
+import { requestEmailFocus } from '@/features/auth/change-email-intent';
 import {
   attemptsLeftText,
   CHANGE_EMAIL_LABEL,
@@ -34,6 +35,7 @@ import {
 } from '@/features/auth/code-entry';
 import { mockResendCodeSource } from '@/features/auth/mock-resend-code-source';
 import { mockVerifyCodeSource } from '@/features/auth/mock-verify-code-source';
+import { clearPendingCode, getPendingCode, pendingAfterResend, setPendingCode } from '@/features/auth/pending-code';
 import { RESEND_CONFIRMATION_MS, visibleEventNotice } from '@/features/auth/resend-code';
 import { EMAIL_NOT_SENT_BODY, EMAIL_NOT_SENT_TITLE } from '@/features/auth/sign-up-code-request';
 import { useResendCode } from '@/features/auth/use-resend-code';
@@ -60,7 +62,10 @@ import { useTheme } from '@/theme';
  * "Pedir otro código" and "Pedir un código nuevo" share one action (H10): while asking, everything
  * is disabled (C15); a new code empties the boxes, focuses box 1, shows "Te mandamos otro código."
  * for about 3 s and restarts the wait with the server time. A failure keeps the status and the boxes
- * as they were and does not restart the wait. "Cambiar mail" does the same as Volver until H11.
+ * as they were and does not restart the wait.
+ * "Cambiar mail" (H11) goes back like Volver and also focuses the form's Mail field with the keyboard
+ * open; Volver and Android back only go back. Each new code updates the pending code (`pending-code.ts`)
+ * so the form applies the same 60 s wait if the player comes back and sends the same mail again.
  */
 export default function Code() {
   const { colors, space, typography, fontFamily, scheme } = useTheme();
@@ -81,7 +86,10 @@ export default function Code() {
 
   const verification = useVerifyCode(mockVerifyCodeSource, {
     // No celebration, sound or vibration (AuraClose owns those): just open the game.
-    onSignedIn: signIn,
+    onSignedIn: () => {
+      clearPendingCode();
+      signIn();
+    },
     onRejected: (result) => {
       const next = statusAfterRejection(result);
       setStatus(next);
@@ -96,6 +104,8 @@ export default function Code() {
   const resend = useResendCode(mockResendCodeSource, {
     onSent: (result) => {
       setResendAvailableAt(result.resendAvailableAt);
+      // Same wait in the form if the player goes back and sends this mail again (H11).
+      setPendingCode(pendingAfterResend(getPendingCode(), { ...result, flow: arrival.flow }));
       setConfirmationUntil(Date.now() + RESEND_CONFIRMATION_MS);
       setStatus(statusAfterResend());
       setCode('');
@@ -151,6 +161,13 @@ export default function Code() {
     else router.replace(arrival.email ? { pathname: '/sign-in', params: { email: arrival.email } } : '/sign-in');
   };
 
+  // "Cambiar mail" (H11): the same way back, plus focus on the form's Mail field (C8, C16).
+  // Disabled while checking or asking (C15), so no guard is needed here.
+  const changeEmail = () => {
+    requestEmailFocus();
+    goBack();
+  };
+
   // Android back works like "Volver" (also as the stack root) and is ignored while checking or
   // asking a new code (C15). Registered once; the handler reads the latest values through a ref.
   const backState = useRef({ busy, goBack });
@@ -190,8 +207,7 @@ export default function Code() {
           {!red && (
             // The ghost side padding is pulled back so the text lines up with the margin (reference C).
             <View style={{ marginRight: -space['space-6'] }}>
-              {/* Same as Volver until H11 adds focus on the mail field (PO, 30/11/2026). */}
-              <Button label={CHANGE_EMAIL_LABEL} variant="ghost" underline onPress={goBack} disabled={busy} />
+              <Button label={CHANGE_EMAIL_LABEL} variant="ghost" underline onPress={changeEmail} disabled={busy} />
             </View>
           )}
         </View>
@@ -251,8 +267,8 @@ export default function Code() {
                 disabled={!countdown.canResend || verifying}
                 busy={resending}
               />
-              {/* Footer link, no underline (PO, C6); same as Volver until H11. */}
-              <Button label={CHANGE_EMAIL_LABEL} variant="ghost" onPress={goBack} disabled={busy} />
+              {/* Footer link, no underline (PO, C6); focuses the form's Mail field (H11). */}
+              <Button label={CHANGE_EMAIL_LABEL} variant="ghost" onPress={changeEmail} disabled={busy} />
             </View>
           ) : (
             <View style={{ gap: space['space-2'] }}>

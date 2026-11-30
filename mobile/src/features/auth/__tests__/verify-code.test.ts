@@ -64,6 +64,31 @@ describe('createMockVerifyCodeSource', () => {
   });
 });
 
+describe('mailCode (H11)', () => {
+  const options = { delayMs: 0, fail: false, failFirstAttempts: 0 };
+
+  it('keeps the first valid code on the first mailed code', async () => {
+    const source = createMockVerifyCodeSource(options);
+    source.mailCode();
+    await expect(source.verifyCode(request('123456'))).resolves.toEqual({ status: 'signed-in' });
+  });
+
+  it('voids the previous code from the second mailed code on', async () => {
+    const source = createMockVerifyCodeSource(options);
+    source.mailCode();
+    source.mailCode();
+    await expect(source.verifyCode(request('123456'))).resolves.toEqual({ status: 'mismatch', attemptsLeft: 4 });
+    await expect(source.verifyCode(request('654321'))).resolves.toEqual({ status: 'signed-in' });
+  });
+
+  it('counts a resend as a mailed code', async () => {
+    const source = createMockVerifyCodeSource(options);
+    source.issueNewCode();
+    source.mailCode();
+    await expect(source.verifyCode(request('123456'))).resolves.toEqual({ status: 'signed-in' });
+  });
+});
+
 describe('issueNewCode (H10)', () => {
   const options = { delayMs: 0, fail: false, failFirstAttempts: 0 };
 
